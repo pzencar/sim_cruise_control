@@ -62,6 +62,16 @@ class ConfigTest(unittest.TestCase):
                                                 "released": 9, "pressed": 9}})[0], DEFAULTS)
         self.assertEqual(self.config({"buttons": 3})[0], DEFAULTS)
 
+    def test_overlay_settings(self):
+        good = {"overlay": True, "overlay_locked": True, "overlay_only_in_game": False,
+                "overlay_size": 150, "overlay_panel": 40, "overlay_x": -2000, "overlay_y": 0}
+        self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
+        cfg, problem = self.config({"overlay": 1, "overlay_size": 9999, "overlay_panel": -5,
+                                    "overlay_x": 1.5, "overlay_y": 10 ** 9})
+        self.assertEqual(cfg, {**DEFAULTS, "overlay_size": 250})
+        for name in ("overlay,", "overlay_size", "overlay_panel", "overlay_x", "overlay_y"):
+            self.assertIn(name, problem)
+
     def test_unreadable_config_is_kept(self):
         for content in ("{oops", "", "[1]", "null", "[" * 100000):
             cfg, problem = self.config(content)

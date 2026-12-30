@@ -27,6 +27,13 @@ DEFAULTS = {
     "sounds": True,
     "write_log": False,
     "notice_accepted": False,
+    "overlay": False,            # the display over the game
+    "overlay_locked": False,     # locked = the mouse goes through it
+    "overlay_only_in_game": True,
+    "overlay_size": 100,         # percent
+    "overlay_panel": 0,          # opacity of the background, percent
+    "overlay_x": None,           # screen position in pixels, None = not moved yet
+    "overlay_y": None,
     "buttons": {
         "toggle": {"key": 0x75},  # F6
         "slower": {"key": 0x76},  # F7
@@ -69,8 +76,13 @@ TUNING = {
     "brake_cancel": ("Brake that turns it off (0 to 1)", 0.01, 0.5, 0.01),
 }
 
+OVERLAY = {
+    "overlay_size": ("Size (percent)", 50, 250, 10),
+    "overlay_panel": ("Dark background (percent)", 0, 100, 10),
+}
+
 LIMITS = {      # also for cruise_config.json, which people edit by hand
-    **{name: spec[1:3] for name, spec in {**NUMBERS, **TUNING}.items()},
+    **{name: spec[1:3] for name, spec in {**NUMBERS, **TUNING, **OVERLAY}.items()},
     "vjoy_device": (1, 16), "handbrake_cancel": (0.01, 1),
     "clutch_released": (0.5, 0.99), "pause_limit_s": (0.5, 20),
 }
@@ -115,6 +127,9 @@ def fix_setting(name, value):
         return value
     if name == "throttle_scancode" and is_whole(value, 1, 0xE1FF):
         if value & 0xFF and value >> 8 in (0, 0xE0, 0xE1):
+            return value
+    if name in ("overlay_x", "overlay_y"):
+        if value is None or is_whole(value, -100000, 100000):
             return value
     if name == "pedal":
         if value is None:

@@ -44,7 +44,8 @@ class Engine(threading.Thread):
         self.stopping = threading.Event()
         self.view = {"speed": None, "active": False, "target": 0, "driver": False,
                      "throttle": 0.0, "message": "", "pedal": None, "devices": 0,
-                     "game": None, "seen": False}
+                     "game": None, "seen": False, "paused": False, "last_target": 0,
+                     "front": False}
         self.error = ""
         self.learning = None
 
@@ -152,7 +153,10 @@ class Engine(threading.Thread):
                          "target": cruise.target, "driver": cruise.driver,
                          "throttle": throttle, "message": cruise.message,
                          "pedal": pedal, "devices": len(self.sticks.ids),
-                         "game": game, "seen": bool(game and telemetry.reader.seen)}
+                         "game": game, "seen": bool(game and telemetry.reader.seen),
+                         "paused": cruise.active and cruise.paused > 0,
+                         "last_target": cruise.last_target,
+                         "front": any(in_focus(g, focus) for g in self.games)}
             if cruise.active and cfg["write_log"] and now >= next_log:
                 next_log = now + 0.1
                 self._log(now, frame, cruise, throttle)

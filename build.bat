@@ -14,6 +14,7 @@ set "VERSION="
 for /f %%v in ('.venv\Scripts\python -c "import sim_cruise_control; print(sim_cruise_control.__version__)"') do set "VERSION=%%v"
 if not defined VERSION exit /b 1
 set "ZIP=Sim-Cruise-Control-%VERSION%.zip"
-if not exist release mkdir release
-powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; Compress-Archive -Force -LiteralPath 'dist\Sim Cruise Control.exe', 'README.md', 'LICENSE', 'games.example.json' -DestinationPath 'release\%ZIP%'; $h = (Get-FileHash 'release\%ZIP%' -Algorithm SHA256).Hash.ToLower(); Set-Content -Encoding ascii 'release\SHA256SUMS.txt' ($h + '  %ZIP%')" || exit /b 1
-echo Done: "%~dp0release\%ZIP%"
+set "OUT=release\%VERSION%"
+if not exist "%OUT%" mkdir "%OUT%"
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; Compress-Archive -Force -LiteralPath 'dist\Sim Cruise Control.exe', 'README.md', 'LICENSE', 'games.example.json', 'docs' -DestinationPath '%OUT%\%ZIP%'; $h = (Get-FileHash '%OUT%\%ZIP%' -Algorithm SHA256).Hash.ToLower(); Set-Content -Encoding ascii '%OUT%\SHA256SUMS.txt' ($h + '  %ZIP%')" || exit /b 1
+echo Done: "%~dp0%OUT%\%ZIP%"

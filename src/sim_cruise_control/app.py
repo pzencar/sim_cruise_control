@@ -3,10 +3,11 @@ import ctypes as C
 import sys
 
 from . import APP_NAME, __version__
-from .config import CHOICES, NUMBERS, TUNING, load_config, save_config
+from .config import CHOICES, NUMBERS, OVERLAY, TUNING, load_config, save_config
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
+from .overlay import Overlay
 
 NOTICE = """This is an unofficial tool. It is not made or approved by the developers of any game.
 
@@ -27,11 +28,12 @@ class App:
         from tkinter import ttk
         self.tk, self.ttk = tk, ttk
         self.root, self.cfg = root, cfg
-        self.labels = {}
+        self.labels, self.checks, self.boxes = {}, {}, {}
         self.waiting = None
         self.note = ""
         self.problem = problem      # stays visible until the app is closed
         self.engine = Engine(cfg, games)
+        self.overlay = None
         root.title(APP_NAME)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -39,18 +41,24 @@ class App:
 
         top = ttk.Frame(root, padding=(14, 12, 14, 4))
         top.pack(fill="x")
-        self.state = ttk.Label(top, font=("Segoe UI", 20, "bold"))
-        self.state.pack(anchor="w")
+        header = ttk.Frame(top)
+        header.pack(fill="x")
+        self.state = ttk.Label(header, font=("Segoe UI", 20, "bold"))
+        self.state.pack(side="left")
+        self.detach = ttk.Button(header, width=16, command=lambda: self._show_overlay(
+            not self.cfg["overlay"]))
+        self.detach.pack(side="right")
         self.detail = ttk.Label(top, width=62, wraplength=470)
         self.detail.pack(anchor="w")
 
         tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=12, pady=8)
-        controls, behaviour, advanced = (ttk.Frame(tabs, padding=12) for _ in range(3))
+        controls, behaviour, overlay, advanced = (ttk.Frame(tabs, padding=12) for _ in range(4))
         tabs.add(controls, text="Controls")
         tabs.add(behaviour, text="Behaviour")
+        tabs.add(overlay, text="Overlay")
         tabs.add(advanced, text="Advanced")
-        for tab in (controls, behaviour, advanced):
+        for tab in (controls, behaviour, overlay, advanced):
             tab.columnconfigure(1, weight=1)
 
         for name, text in BUTTON_TEXT.items():
@@ -61,6 +69,18 @@ class App:
         for name, spec in NUMBERS.items():
             self._number_row(behaviour, name, spec)
         self._check_row(behaviour, "sounds", "Play sounds")
+        self._check_row(overlay, "overlay", "Show overlay", self._show_overlay)
+        self._check_row(overlay, "overlay_locked", "Lock position (mouse clicks go to the game)")
+        self._check_row(overlay, "overlay_only_in_game", "Show only while a game is in front")
+        for name, spec in OVERLAY.items():
+            self._number_row(overlay, name, spec)
+        ttk.Label(overlay, foreground="#666666", wraplength=440, text=(
+            "To move it while you play, hold Ctrl+Shift and drag it with the mouse. The mouse "
+            "wheel changes the size. Without the lock you can always drag it, but it shows "
+            "example values. Run the game in borderless window mode, or the overlay stays "
+            "behind it.")).grid(columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(overlay, text="Reset position", command=self._reset_overlay).grid(
+            columnspan=3, sticky="w", pady=(8, 0))
         self._choice_row(advanced, "output")
         self._learn_row(advanced, "throttle_key", "Throttle key in the game")
         for name, spec in TUNING.items():
@@ -77,6 +97,7 @@ class App:
 
         self._show_names()
         self.engine.start()
+        self._show_overlay(cfg["overlay"], save=False)
         self._refresh()
 
     def _row(self, tab, text):
@@ -108,7 +129,7 @@ class App:
     def _number_row(self, tab, name, spec):
         text, low, high, step = spec
         row = self._row(tab, text)
-        box = self.ttk.Spinbox(tab, from_=low, to=high, increment=step, width=8)
+        box = self.boxes[name] = self.ttk.Spinbox(tab, from_=low, to=high, increment=step, width=8)
         box.set(f"{self.cfg[name]:g}")
         box.grid(row=row, column=1, sticky="w")
 
@@ -129,10 +150,11 @@ class App:
         box.bind("<FocusOut>", changed)
         box.bind("<MouseWheel>", lambda _: "break")
 
-    def _check_row(self, tab, name, text):
-        value = self.tk.BooleanVar(value=self.cfg[name])
+    def _check_row(self, tab, name, text, changed=None):
+        value = self.checks[name] = self.tk.BooleanVar(value=self.cfg[name])
+        changed = changed or (lambda on: self._set(name, on))
         self.ttk.Checkbutton(tab, text=text, variable=value,
-                             command=lambda: self._set(name, value.get())).grid(
+                             command=lambda: changed(value.get())).grid(
             row=tab.grid_size()[1], column=0, columnspan=3, sticky="w", pady=4)
 
     def _set(self, name, value):
@@ -142,6 +164,31 @@ class App:
             self.note = "Saved."
         except OSError as problem:
             self.note = f"Could not save: {problem}"
+
+    def _show_overlay(self, on, save=True):
+        if save:
+            self._set("overlay", on)
+        self.checks["overlay"].set(on)
+        self.detach.configure(text="Attach display" if on else "Detach display")
+        if self.overlay:
+            self.overlay.stop()
+            self.overlay = None
+        if on:
+            self.overlay = Overlay(self.cfg, lambda: self.engine.view)
+            self.overlay.start()
+
+    def _reset_overlay(self):
+        self.cfg["overlay_x"] = None
+        self._set("overlay_y", None)
+        if self.overlay:
+            self.overlay.place = True
+
+    def _save_overlay_changes(self):
+        """After the overlay was moved or resized with the mouse."""
+        if self.overlay and self.overlay.changed.is_set():
+            self.overlay.changed.clear()
+            self._set("overlay_size", self.cfg["overlay_size"])
+            self.boxes["overlay_size"].set(f"{self.cfg['overlay_size']:g}")
 
     def _push(self):
         self.note = "Go to the game's control settings now. Throttle is sent after 5 seconds."
@@ -183,6 +230,7 @@ class App:
     def _refresh(self):
         while not self.engine.results.empty():
             self._finish_learning(*self.engine.results.get())
+        self._save_overlay_changes()
         v = self.engine.view
         if v["speed"] is None:
             state, colour = "Waiting for a game", "#666666"
@@ -204,7 +252,8 @@ class App:
         hint = self.engine.error or self.note
         if not hint and not self.cfg["pedal"]:
             hint = "Set \"My throttle pedal\" below, so your pedal can take over."
-        lines = ["   |   ".join(parts), hint, self.problem]
+        lines = ["   |   ".join(parts), hint, self.problem,
+                 self.overlay.error if self.overlay else ""]
         if v["game"]:
             name = v["game"]["name"] + ("" if v["game"]["tested"] else " (untested)")
             lines.insert(0, f"Game: {name}" if v["seen"] else
@@ -214,6 +263,9 @@ class App:
 
     def close(self):
         self.engine.stop()      # releases the throttle
+        if self.overlay:
+            self.overlay.stop()
+        self._save_overlay_changes()
         self.root.destroy()
 
 
