@@ -7,17 +7,10 @@ import threading
 import time
 
 from .config import LOG_FILE
-from .control import Cruise
+from .control import Cruise, mirror_level
 from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
 from .games import Telemetry, in_focus
-
-
-def beep(*tones):
-    def play():
-        import winsound
-        for hz, ms in tones:
-            winsound.Beep(hz, ms)
-    threading.Thread(target=play, daemon=True).start()
+from .sounds import Player, StateSounds
 
 
 def keep_timer_accurate():
@@ -48,6 +41,7 @@ class Engine(threading.Thread):
                      "front": False}
         self.error = ""
         self.learning = None
+        self.player = Player(lambda: cfg["sounds"])
 
     def ask(self, kind, value=None):
         self.requests.put((kind, value))
@@ -63,6 +57,7 @@ class Engine(threading.Thread):
     def run(self):
         self.out = None
         self.log_file = None
+        self.player.start()
         try:
             self._loop()
         except Exception as problem:
@@ -101,7 +96,7 @@ class Engine(threading.Thread):
         telemetry, window, cruise = Telemetry(self.games), GameWindow(), Cruise(cfg)
         last = time.perf_counter()
         next_log = push_from = push_until = 0.0
-        was_active = False
+        sounds = StateSounds()
         game = None
         while not self.stopping.is_set():
             time.sleep(0.005)
@@ -137,33 +132,31 @@ class Engine(threading.Thread):
             else:
                 frame.pedal = pedal
                 self._handle(cruise, frame, presses)
-            throttle = cruise.step(frame, dt) if frame else 0.0
+            level = throttle = cruise.step(frame, dt) if frame else 0.0
+            if cfg["pedal_action"] == "mirror" and self.out and self.out.needs_focus:
+                level = mirror_level(cruise, throttle, pedal)
             if push_from <= now < push_until:
-                throttle = 1.0
+                level = 1.0
             if self.out:
-                self.out.set(throttle, dt)
+                self.out.set(level, dt)
             else:
                 cruise.cancel("no throttle output")
 
-            if cruise.active != was_active:
-                was_active = cruise.active
-                self._sound(*(((700, 80), (1050, 120)) if was_active
-                              else ((1050, 80), (600, 160))))
+            paused = cruise.active and cruise.paused > 0
+            tones = sounds.update(cruise.active, paused or cruise.driver, now)
+            if tones:
+                self.player.play(tones)
             self.view = {"speed": frame.speed if frame else None, "active": cruise.active,
                          "target": cruise.target, "driver": cruise.driver,
                          "throttle": throttle, "message": cruise.message,
                          "pedal": pedal, "devices": len(self.sticks.ids),
                          "game": game, "seen": bool(game and telemetry.reader.seen),
-                         "paused": cruise.active and cruise.paused > 0,
+                         "paused": paused,
                          "last_target": cruise.last_target,
                          "front": any(in_focus(g, focus) for g in self.games)}
             if cruise.active and cfg["write_log"] and now >= next_log:
                 next_log = now + 0.1
-                self._log(now, frame, cruise, throttle)
-
-    def _sound(self, *tones):
-        if self.cfg["sounds"]:
-            beep(*tones)
+                self._log(now, frame, cruise, throttle, level)
 
     def _handle(self, cruise, frame, presses):
         for name in presses:
@@ -175,18 +168,18 @@ class Engine(threading.Thread):
                 cruise.engage(frame, cruise.last_target)
             elif name in ("faster", "slower") and cruise.active:
                 cruise.change(1 if name == "faster" else -1)
-                self._sound((900 if name == "faster" else 700, 40))
+                self.player.play(((900 if name == "faster" else 700, 40),))
 
-    def _log(self, now, frame, cruise, throttle):
+    def _log(self, now, frame, cruise, throttle, level):
         if not self.log_file:
             self.log_file = LOG_FILE.open("w", newline="", encoding="utf-8")
             self.log = csv.writer(self.log_file)
             self.log.writerow(["time", "speed", "target", "reference", "throttle",
-                               "game_gas", "pedal", "driver", "gear"])
+                               "game_gas", "pedal", "driver", "gear", "level_sent"])
         self.log.writerow([f"{now:.2f}", f"{frame.speed:.1f}", cruise.target,
                            f"{cruise.reference:.1f}", f"{throttle:.3f}", f"{frame.gas:.3f}",
                            "" if frame.pedal is None else f"{frame.pedal:.3f}",
-                           int(cruise.driver), frame.gear - 1])
+                           int(cruise.driver), frame.gear - 1, f"{level:.3f}"])
 
     # Learning: "pedal", "throttle_key", or the name of a button.
 

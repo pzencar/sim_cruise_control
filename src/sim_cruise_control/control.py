@@ -169,6 +169,19 @@ class Cruise:
         return max(0.0, min(c["max_throttle"], c["kp"] * error + self.integral))
 
 
+def mirror_level(cruise, throttle, pedal):
+    """The level for the throttle key with pedal_action "mirror", 0 to 1.
+
+    While cruise is on, the key follows the driver's pedal when the driver is in charge, and
+    while the clutch is pressed. When cruise is off, nothing is sent for the pedal.
+    """
+    if not cruise.active or pedal is None or pedal < cruise.PEDAL_UP:
+        return throttle
+    if not cruise.driver and cruise.paused <= 0:
+        return throttle
+    return 1.0 if pedal >= 0.95 else max(throttle, pedal)
+
+
 class Pulser:
     """Turns a throttle of 0 to 1 into key down / key up."""
 

@@ -39,12 +39,12 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.1.0.zip` and `SHA256SUMS.txt` from the same page.
+1. Download `Sim-Cruise-Control-1.1.1.zip` and `SHA256SUMS.txt` from the same page.
 2. Check that the download is not damaged or changed. Open PowerShell in the download folder,
    run this, and compare the result with the line in `SHA256SUMS.txt`:
 
    ```powershell
-   Get-FileHash .\Sim-Cruise-Control-1.1.0.zip -Algorithm SHA256
+   Get-FileHash .\Sim-Cruise-Control-1.1.1.zip -Algorithm SHA256
    ```
 
    Capital and small letters do not matter.
@@ -98,6 +98,14 @@ switch to the game. The app then holds the key for 1.5 seconds.
 - It presses a real key. If you leave it on and open the game chat, it types `w`. Turn it off
   first.
 
+**Known limitation:** in Assetto Corsa EVO, after the app has used the throttle key, the game
+sometimes does not react to your pedal at once. Release the pedal fully and press it again. The
+game itself mixes the key and the pedal, so the app cannot fully fix this.
+
+**Experimental:** with **Speed up through the key**, the app also sends your pedal position as
+pulses of the throttle key, but only while cruise control is on. As soon as it turns off, the app
+releases the key. It needs **My throttle pedal**, and it changes nothing with vJoy.
+
 ## Overlay
 
 The overlay is a small display without a border that stays on top of the game. Click
@@ -112,13 +120,14 @@ The overlay is a small display without a border that stays on top of the game. C
 | **PAUSED**, amber | The clutch is pressed or the car is in neutral |
 | **OFF**, grey | Cruise control is off. The reason is shown for 3 seconds |
 
-**To move it while you play:** hold `Ctrl` + `Shift`, and drag it with the left mouse button from
-anywhere on it. A frame shows that it can be moved. It snaps to the edges and to the centre of
-the screen. Turn the mouse wheel over it to change its size. Release the keys, and the mouse
-clicks go to the game again.
+**To move it:** drag it with the left mouse button from anywhere on it. It snaps to the edges and
+to the centre of the screen. Turn the mouse wheel over it to change its size. A thin frame shows
+that it can be moved.
 
-This works when **Lock position** is on. While it is off, you can always drag the overlay, but it
-shows example values. So lock it before you drive.
+When it is where you want it, turn on **Lock position**. The frame disappears, and mouse clicks go
+to the game. To move a locked overlay, hold `Ctrl` + `Shift` while you drag it.
+
+Without the lock, the overlay is always visible, also when no game is in front.
 
 **Good to know:**
 
@@ -147,12 +156,12 @@ Changes are saved at once.
 | Setting | Meaning |
 | --- | --- |
 | When I press the clutch | Pause and then continue, or turn off |
-| When I press the throttle | Speed up and then continue, or turn off |
+| When I press the throttle | Speed up and then continue, turn off, or speed up through the key (experimental, see below) |
 | Speed step | How much Faster and Slower change the speed |
 | Lowest speed, Highest speed | Limits for the set speed |
 | Acceleration | How fast it goes to a new set speed |
 | Most throttle it may use | 1 is full throttle |
-| Play sounds | Short tones for on, off and speed steps |
+| Play sounds | Short tones for on, off, speed steps, and when cruise control pauses and continues |
 
 **Overlay**
 
@@ -211,6 +220,8 @@ force feedback with vJoy devices. The vJoy way is not tested.
   could not read is kept as `cruise_config.broken.json`.
 - **The overlay is not visible:** use borderless window mode, and check that a game is in front.
   If it is lost, click **Reset position**.
+- **You hear tones although "Play sounds" is off:** another copy of the app may be running, for
+  example an older version. Close it in the Task Manager.
 - **Start with fresh settings:** close the app and delete `cruise_config.json`.
 
 ## Privacy
@@ -275,13 +286,13 @@ Run the tests with `.venv\Scripts\python -m unittest discover -s tests`.
 Run `build.bat`. It creates `.venv`, downloads PyInstaller, runs the tests, and makes:
 
 - `dist\Sim Cruise Control.exe`
-- `release\1.1.0\Sim-Cruise-Control-1.1.0.zip` and `release\1.1.0\SHA256SUMS.txt`
+- `release\1.1.1\Sim-Cruise-Control-1.1.1.zip` and `release\1.1.1\SHA256SUMS.txt`
 
 Your .exe will not have the same SHA256 as the download.
 
 **To make a GitHub release:** change `__version__` in `src/sim_cruise_control/__init__.py` and
 the file names in this README if it is a new version, run `build.bat`, create a release on GitHub
-with a tag such as `v1.1.0`, and upload the two files from `release\1.1.0`. Do not commit the .exe or
+with a tag such as `v1.1.1`, and upload the two files from `release\1.1.1`. Do not commit the .exe or
 the zip. Do not upload the `dist` folder, because your own settings may be in it.
 
 ## Folders
@@ -294,6 +305,7 @@ src/sim_cruise_control/
   games.py      game profiles, games.json, and reading the game
   overlay.py    the display over the game
   drawing.py    draws the overlay
+  sounds.py     tones for the changes of cruise control
   devices.py    keyboard, vJoy, USB devices and the game window
   config.py     settings, their limits, and repair of damaged files
 tests/          unit tests, one file for each module they test

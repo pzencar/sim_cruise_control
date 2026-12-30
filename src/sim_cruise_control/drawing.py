@@ -59,7 +59,6 @@ def load_gdiplus():
             ("GdipCreatePen1", C.c_uint32, real, whole, out),
             ("GdipSetPenLineJoin", pointer, whole),
             ("GdipSetPenLineCap197819", pointer, whole, whole, whole),
-            ("GdipSetPenDashStyle", pointer, whole),
             ("GdipCreateSolidFill", C.c_uint32, out),
             ("GdipFillPath", pointer, pointer, pointer),
             ("GdipDrawPath", pointer, pointer, pointer),
@@ -199,13 +198,11 @@ class Painter:
         finally:
             self.g.GdipDeleteBrush(brush)
 
-    def _line(self, path, colour, width, dashed=False):
+    def _line(self, path, colour, width):
         pen = self._new("GdipCreatePen1", colour, width, 0)
         try:
             self.g.GdipSetPenLineJoin(pen, 2)
             self.g.GdipSetPenLineCap197819(pen, 2, 2, 0)
-            if dashed:
-                self.g.GdipSetPenDashStyle(pen, 1)
             self.g.GdipDrawPath(self.canvas, pen, path)
         finally:
             self.g.GdipDeletePen(pen)
@@ -230,7 +227,7 @@ class Painter:
             path, text, -1, font, int(bold), size, C.byref(RectF(*box)), self.formats[align]),
             colour, strength)
 
-    def _rounded(self, box, radius, colour, strength, edge=None):
+    def _rounded(self, box, radius, colour, strength, edge=False):
         x, y, w, h = box
         d = radius * 2
         path = self._new("GdipCreatePath", 0)
@@ -242,7 +239,8 @@ class Painter:
             if strength > 0:
                 self._fill(path, argb(colour, strength))
             if edge:
-                self._line(path, argb(WHITE, 0.95), edge, dashed=True)
+                self._line(path, argb(0x05080C, 0.35), 2.6)
+                self._line(path, argb(WHITE, 0.55), 1.0)
         finally:
             self.g.GdipDeletePath(path)
 
@@ -274,9 +272,8 @@ class Painter:
         if frame:
             # Windows sends the mouse through pixels that are fully transparent.
             self.g.GdipGraphicsClear(self.canvas, 0x01000000)
-            panel = max(panel, 0.45)
-        if panel > 0:
-            self._rounded(PANEL, RADIUS, 0x0B0F14, panel, 1.6 if frame else None)
+        if panel > 0 or frame:
+            self._rounded(PANEL, RADIUS, 0x0B0F14, panel, frame)
         colour = COLOURS[look.state]
         strength = 0.85 if look.state == "off" else 1.0
         self._icon(42, 41, 18, colour, strength)

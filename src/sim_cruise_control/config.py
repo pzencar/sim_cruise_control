@@ -23,7 +23,7 @@ DEFAULTS = {
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
     "clutch_action": "pause",    # "pause" or "cancel"
-    "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
+    "pedal_action": "override",  # "override" (cruise resumes after), "cancel", "mirror"
     "sounds": True,
     "write_log": False,
     "notice_accepted": False,
@@ -57,7 +57,8 @@ CHOICES = {
     "clutch_action": ("When I press the clutch", {
         "pause": "Pause, then continue", "cancel": "Turn cruise control off"}),
     "pedal_action": ("When I press the throttle", {
-        "override": "Speed up, then continue", "cancel": "Turn cruise control off"}),
+        "override": "Speed up, then continue", "cancel": "Turn cruise control off",
+        "mirror": "Speed up through the key (experimental)"}),
     "output": ("Send throttle with", {"keyboard": "Keyboard key", "vjoy": "vJoy pedal"}),
 }
 

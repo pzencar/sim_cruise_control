@@ -75,10 +75,9 @@ class App:
         for name, spec in OVERLAY.items():
             self._number_row(overlay, name, spec)
         ttk.Label(overlay, foreground="#666666", wraplength=440, text=(
-            "To move it while you play, hold Ctrl+Shift and drag it with the mouse. The mouse "
-            "wheel changes the size. Without the lock you can always drag it, but it shows "
-            "example values. Run the game in borderless window mode, or the overlay stays "
-            "behind it.")).grid(columnspan=3, sticky="w", pady=(8, 0))
+            "Drag the overlay with the mouse to move it. The mouse wheel over it changes the "
+            "size. When the position is locked, hold Ctrl+Shift to do this. Run the game in "
+            "borderless window mode, or the overlay stays behind it.")).grid(columnspan=3, sticky="w", pady=(8, 0))
         ttk.Button(overlay, text="Reset position", command=self._reset_overlay).grid(
             columnspan=3, sticky="w", pady=(8, 0))
         self._choice_row(advanced, "output")
@@ -115,7 +114,7 @@ class App:
     def _choice_row(self, tab, name):
         text, options = CHOICES[name]
         row = self._row(tab, text)
-        box = self.ttk.Combobox(tab, state="readonly", values=list(options.values()), width=26)
+        box = self.ttk.Combobox(tab, state="readonly", values=list(options.values()), width=36)
         box.set(options[self.cfg[name]])
         box.grid(row=row, column=1, columnspan=2, sticky="w")
 
@@ -284,7 +283,8 @@ def main():
     # The second name belongs to the first version. Two copies would press the same key.
     for name in ("sim_cruise_control", "evo_cruise_control"):
         kernel.CreateMutexW(None, 0, "Local\\" + name)     # freed when the app ends
-        if C.get_last_error() == 183:       # already exists
+        # 183 = it exists. 5 = it exists, but that copy runs as administrator.
+        if C.get_last_error() in (183, 5):
             messagebox.showinfo(APP_NAME, "It is already running.")
             return
     try:

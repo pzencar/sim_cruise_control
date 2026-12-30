@@ -10,7 +10,6 @@ from .drawing import Painter, size_at
 # What the overlay shows. `state` is "on", "pedal", "paused" or "off".
 Look = namedtuple("Look", "state label target speed note dim")
 
-PREVIEW = Look("on", "ON", "120", "118", "Drag to move, then lock it", False)
 MOVE_NOTE = "Drag to move, wheel for size"
 
 
@@ -34,13 +33,13 @@ class Display:
             self.note = ""
         self.was_active, self.message = active, message
 
-        speed = "---" if view["speed"] is None else f"{view['speed']:.0f}"
+        speed = "--" if view["speed"] is None else f"{view['speed']:.0f}"
         if active:
             state, label = (("paused", "PAUSED") if view["paused"] else
                             ("pedal", "PEDAL") if view["driver"] else ("on", "ON"))
             return Look(state, label, f"{view['target']:.0f}", speed, "", False)
         last = view["last_target"]
-        return Look("off", "OFF", f"{last:.0f}" if last else "---", speed, self.note, True)
+        return Look("off", "OFF", f"{last:.0f}" if last else "--", speed, self.note, True)
 
     @staticmethod
     def _reason(message):
@@ -264,7 +263,7 @@ class Overlay(threading.Thread):
                 self._place()
             if quick:
                 look = look._replace(note=MOVE_NOTE)
-            picture = (look if locked else PREVIEW, self._scale(),
+            picture = (look, self._scale(),
                        self.cfg["overlay_panel"] / 100, not through)
             if picture != drawn:
                 with painter.paint(*picture) as painted:

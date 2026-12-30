@@ -30,7 +30,7 @@ class DisplayTest(unittest.TestCase):
         off = self.look(last_target=90.0, driver=True, paused=True)
         self.assertEqual((off.state, off.target, off.dim), ("off", "90", True))
         off = self.look(speed=None)
-        self.assertEqual((off.target, off.speed), ("---", "---"))
+        self.assertEqual((off.target, off.speed), ("--", "--"))
 
     def test_reason_is_shown_for_three_seconds(self):
         self.look(0, active=True, message="ON 120 km/h")
