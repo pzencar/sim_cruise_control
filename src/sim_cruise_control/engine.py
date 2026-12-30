@@ -6,7 +6,7 @@ import queue
 import threading
 import time
 
-from .config import LOG_FILE
+from .config import LOG_FILE, PEDALS
 from .control import Cruise
 from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
 from .games import Telemetry, in_focus
@@ -40,7 +40,7 @@ class Engine(threading.Thread):
         self.view = {"speed": None, "active": False, "target": 0, "driver": False,
                      "throttle": 0.0, "message": "", "pedal": None, "devices": 0,
                      "game": None, "seen": False, "paused": False, "last_target": 0,
-                     "front": False}
+                     "front": False, "levels": {}}
         self.error = ""
         self.learning = None
         self.player = Player(lambda: cfg["sounds"])
@@ -102,13 +102,16 @@ class Engine(threading.Thread):
         last = time.perf_counter()
         next_log = push_from = push_until = 0.0
         sounds = StateSounds()
-        game = None
+        reader = game_window = None     # what cruise control drives with
         while not self.stopping.is_set():
             time.sleep(0.005)
             now = time.perf_counter()
             dt, last = min(now - last, 0.1), now
             while not self.requests.empty():
                 kind, value = self.requests.get()
+                if kind == "pulse":
+                    self._open_output()
+                    continue
                 cruise.cancel("settings changed")
                 if kind == "rescan":
                     self._rescan()
@@ -120,32 +123,45 @@ class Engine(threading.Thread):
                     self._start_learning(value, now)
 
             self.sticks.poll()
-            pedal = self.sticks.pedal(cfg["pedal"]) if cfg["pedal"] else None
+            levels = {name: self.sticks.pedal(cfg[name]) for name in PEDALS}
+            # Not connected = not pressed. Only the brake and the clutch can come from the game.
+            pedal = (levels["pedal"] or 0.0) if cfg["pedal"] else None
             focus = window.current()
             frame = telemetry.read(focus)
-            if telemetry.game is not game:
-                game = telemetry.game
-                cruise.cancel("no game data" if game is None else "another game")
+            if telemetry.game and telemetry.reader is not reader:
+                cruise.cancel("another game")
+                reader = telemetry.reader
+            game = reader.game if cruise.active else telemetry.game
+            in_front = bool(game and in_focus(game, focus))
             presses = self.buttons.pressed(now)
             if self.learning:
                 self._learn(now)
                 presses = []
-            if frame is None:
-                cruise.cancel("no game data")
-            elif not in_focus(game, focus):
-                cruise.cancel("game not in focus")
-            else:
-                frame.pedal = pedal
+            if frame:
+                self._use_own_pedals(frame, pedal, levels)
+            if cruise.active:
+                cruise.wait(self._problem(cruise, frame, reader, in_front,
+                                          window.exists(game_window)), dt)
+            if in_front and not cruise.waiting:
                 self._handle(cruise, frame, presses)
-            level = throttle = cruise.step(frame, dt) if frame else 0.0
+            else:
+                self.buttons.stop_repeat()
+            drive = cruise.active and not cruise.waiting
+            if drive:
+                game_window = window.handle
+            level = throttle = cruise.step(frame, dt) if drive else 0.0
             if push_from <= now < push_until:
                 level = 1.0
             if self.out:
-                self.out.set(level, dt)
+                try:
+                    self.out.set(level, dt)
+                except OSError:     # on the lock screen, for example
+                    if level > 0:
+                        raise       # otherwise it tries again to release the key
             else:
                 cruise.cancel("no throttle output")
 
-            paused = cruise.active and cruise.paused > 0
+            paused = cruise.active and (cruise.paused > 0 or bool(cruise.waiting))
             sound = sounds.update(cruise.active, paused or cruise.driver, now)
             if sound:
                 self.player.play(sound, cruise.message)
@@ -153,18 +169,44 @@ class Engine(threading.Thread):
                          "target": cruise.target, "driver": cruise.driver,
                          "throttle": throttle, "message": cruise.message,
                          "pedal": pedal, "devices": len(self.sticks.ids),
-                         "game": game, "seen": bool(game and telemetry.reader.seen),
-                         "paused": paused,
+                         "game": game, "seen": bool(game and reader.seen),
+                         "paused": paused, "levels": levels,
                          "last_target": cruise.last_target,
                          "front": any(in_focus(g, focus) for g in self.games)}
-            if cruise.active and cfg["write_log"] and now >= next_log:
+            if drive and cruise.active and cfg["write_log"] and now >= next_log:
                 next_log = now + 0.1
                 self._log(now, frame, cruise, throttle)
+
+    @staticmethod
+    def _use_own_pedals(frame, pedal, levels):
+        frame.pedal = pedal
+        if levels["brake_pedal"] is not None:
+            frame.brake = max(frame.brake, levels["brake_pedal"])
+        if levels["clutch_pedal"] is not None:
+            frame.clutch, frame.clutch_up = 1.0 - levels["clutch_pedal"], 1.0
+
+    def _problem(self, cruise, frame, reader, in_front, window_exists):
+        """Turn off when the drive has ended. Return why it must wait, or ""."""
+        now = reader.last       # also known when the game does not send fresh data
+        if not reader.maps or not window_exists:
+            cruise.cancel("game closed")
+        elif now and not now.live and not now.halted:
+            cruise.cancel("game not live")
+        elif not in_front:
+            return "another window is in front"
+        elif now and (now.halted or
+                      now.frozen and now.speed >= self.cfg["min_speed_kmh"] - 8):
+            return "game paused"
+        elif not frame:
+            return "no game data"
+        return ""
 
     def _handle(self, cruise, frame, presses):
         for name in presses:
             if name == "toggle" and cruise.active:
                 cruise.cancel("button")
+            elif not frame:
+                pass
             elif name == "toggle":
                 cruise.engage(frame)
             elif name == "resume" and not cruise.active and cruise.last_target:
@@ -184,7 +226,7 @@ class Engine(threading.Thread):
                            "" if frame.pedal is None else f"{frame.pedal:.3f}",
                            int(cruise.driver), frame.gear - 1])
 
-    # Learning: "pedal", "throttle_key", or the name of a button.
+    # Learning: a pedal, "throttle_key", or the name of a button.
 
     def _axes(self):
         return {(d, a): self.sticks.axis(d, a) for d in self.sticks.ids
@@ -195,14 +237,14 @@ class Engine(threading.Thread):
             self.learning = None
             return
         self.sticks.poll()
-        self.learning = {"what": what, "end": now + (5 if what == "pedal" else 15),
+        self.learning = {"what": what, "end": now + (5 if what in PEDALS else 15),
                          "held": self.buttons.all_down(what != "throttle_key"),
                          "start": self._axes(), "far": {}}
 
     def _learn(self, now):
         job = self.learning
         what = job["what"]
-        if what == "pedal":
+        if what in PEDALS:
             for key, value in self._axes().items():
                 start = job["start"].get(key, value)
                 if abs(value - start) > abs(job["far"].get(key, start) - start):

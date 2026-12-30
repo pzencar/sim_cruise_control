@@ -13,7 +13,7 @@ from sim_cruise_control import app, config, engine
 from sim_cruise_control.config import DEFAULTS
 from sim_cruise_control.control import Frame, Pulser
 from sim_cruise_control.games import GAMES
-from sim_cruise_control.sounds import OFF, ON
+from sim_cruise_control.sounds import AWAY, BACK, OFF, ON
 
 PEDAL = {"device": "0000:0000#0", "axis": "X", "released": 0, "pressed": 65535}
 
@@ -33,8 +33,8 @@ class World:
             def poll(self):
                 pass
 
-            def pedal(self, _p):
-                return world.frame["pedal"]
+            def pedal(self, p):
+                return p and world.frame["pedal"]
 
         class FakeButtons:
             def __init__(self, *_):
@@ -44,20 +44,30 @@ class World:
                 presses, world.presses = world.presses, []
                 return presses
 
+            def stop_repeat(self):
+                pass
+
         class FakeWindow:
+            handle = 1
+
+            def exists(self, _window):
+                return True
+
             def current(self):
                 return ("assettocorsaevo.exe" if world.focus else "other.exe"), ""
 
         class FakeTelemetry:
-            game, reader = None, mock.Mock(seen=True)
+            game = None
 
             def __init__(self, _games):
-                pass
+                self.reader = mock.Mock(seen=True, game=GAMES[0])
 
             def read(self, _focus):
                 self.game = GAMES[0] if world.game else None
                 values = {k: v for k, v in world.frame.items() if k != "pedal"}
-                return Frame(**values) if world.game else None
+                self.reader.maps = [1] if world.game else []
+                self.reader.last = Frame(**values) if world.game else None
+                return self.reader.last
 
         class FakeKey:
             needs_focus = True
@@ -118,7 +128,7 @@ class EngineTest(unittest.TestCase):
                 ("clutch", {"clutch": 0.0}), ("throttle pedal", {"pedal": 0.5}),
                 ("brake", {"brake": 0.5}), ("handbrake", {"handbrake": 0.5}),
                 ("reverse", {"gear": 0}), ("clutch or neutral for too long", {"gear": 1}),
-                ("too slow", {"speed": 10.0}), ("game paused or not live", {"live": False})):
+                ("too slow", {"speed": 10.0}), ("game not live", {"live": False})):
             with self.subTest(reason):
                 good = dict(self.world.frame)
                 self.switch_on()
@@ -131,17 +141,29 @@ class EngineTest(unittest.TestCase):
                 self.world.frame = good
                 time.sleep(0.03)
 
-    def test_button_focus_and_lost_data_have_the_off_sound(self):
+    def test_button_and_closed_game_have_the_off_sound(self):
         self.start()
-        for change in ({"presses": ["toggle"]}, {"focus": False}, {"game": False}):
+        for change in ({"presses": ["toggle"]}, {"game": False}):
             self.switch_on()
             self.played.clear()
             for name, value in change.items():
                 setattr(self.world, name, value)
             self.wait(lambda: self.off() and self.played)
             self.assertEqual(self.played, [OFF])
-            self.world.focus = self.world.game = True
+            self.world.game = True
             time.sleep(0.03)
+
+    def test_focus_has_the_pause_and_continue_sounds(self):
+        self.start()
+        self.switch_on()
+        self.played.clear()
+        self.world.focus = False
+        time.sleep(0.25)
+        self.assertEqual(self.played, [AWAY])
+        self.world.focus = True
+        time.sleep(0.6)
+        self.assertEqual(self.played, [AWAY, BACK])
+        self.assertTrue(self.engine.view["active"])
 
     def test_only_one_engine_can_run(self):
         self.start()
@@ -255,7 +277,6 @@ class CheckboxTest(unittest.TestCase):
         for name, change, back in (
                 ("button", {}, {}), ("brake", {"brake": 0.5}, {"brake": 0.0}),
                 ("handbrake", {"handbrake": 0.5}, {"handbrake": 0.0}),
-                ("focus", {"focus": False}, {"focus": True}),
                 ("game", {"game": False}, {"game": True}),
                 ("live", {"live": False}, {"live": True}),
                 ("speed", {"speed": 10.0}, {"speed": 100.0})):
@@ -271,6 +292,8 @@ class CheckboxTest(unittest.TestCase):
         step("continue", clutch=1.0, wait=0.25)
         step("pedal", pedal=0.6, wait=0.25)
         step("pedal up", pedal=0.0, wait=0.25)
+        step("window", focus=False, wait=0.25)
+        step("window back", focus=True, wait=0.6)
         active(True)
         window.engine.ask("output")
         step("settings")
@@ -321,14 +344,37 @@ class CheckboxTest(unittest.TestCase):
                                     (False, off)])
             window.close()
 
+    def test_pedals_are_learned_checked_and_cleared(self):
+        window = self.open()
+        for name, axis in (("pedal", "X"), ("brake_pedal", "Y"), ("clutch_pedal", "Z")):
+            window._finish_learning(name, {**PEDAL, "axis": axis})
+            self.assertEqual(config.load_config()[0][name]["axis"], axis)
+        window._finish_learning("brake_pedal", {**PEDAL, "axis": "X"})
+        self.assertIn("My throttle pedal", window.note)
+        self.assertEqual(window.cfg["brake_pedal"]["axis"], "Y")
+        window._finish_learning("brake_pedal", {**PEDAL, "axis": "Y", "pressed": 30000})
+        self.assertEqual(window.cfg["brake_pedal"]["pressed"], 30000)
+        window.engine.stop()
+        window.engine.view = {**window.engine.view, "levels": {
+            "pedal": 0.25, "brake_pedal": None, "clutch_pedal": 1.0}}
+        window._refresh()
+        for text in ("Throttle 25%", "Brake not connected", "Clutch 100%"):
+            self.assertIn(text, window.detail["text"])
+        for name in config.PEDALS:
+            window._clear(name)
+        self.assertEqual([config.load_config()[0][name] for name in config.PEDALS], [None] * 3)
+        self.assertEqual(window.labels["brake_pedal"]["text"], "not set")
+        window.close()
+
     def test_the_checkbox_covers_every_sound(self):
         config.save_config({**config.DEFAULTS, "pedal": PEDAL})
         window = self.open()
         loud = self.drive(window)
         self.assertEqual(set(loud), {
-            "on", "off button", "off brake", "off handbrake", "off focus", "off game",
+            "on", "off button", "off brake", "off handbrake", "off game",
             "off live", "off speed", "off clutch_action", "off pedal_action", "resume",
-            "faster", "slower", "clutch", "continue", "pedal", "pedal up", "settings"})
+            "faster", "slower", "clutch", "continue", "pedal", "pedal up", "settings",
+            "window", "window back"})
         config.save_config({**config.DEFAULTS, "pedal": PEDAL})
         window = self.open()
         self.click(window.root)

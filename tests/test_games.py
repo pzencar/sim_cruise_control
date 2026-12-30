@@ -67,7 +67,12 @@ class TelemetryTest(unittest.TestCase):
         self.assertEqual((f.speed, f.gas, f.brake, f.gear, f.clutch, f.handbrake, f.live,
                           f.clutch_up), (123.5, 0.25, 0.5, 4, 1.0, 0.75, True, 1.0))
         self.memory.put(EVO, status=3)
-        self.assertFalse(self.tick(EVO).live)
+        f = self.tick(EVO)
+        self.assertEqual((f.live, f.halted), (False, True))
+        for status in (0, 1, 7):
+            self.memory.put(EVO, status=status)
+            f = self.tick(EVO)
+            self.assertEqual((f.live, f.halted), (False, False))
 
     def test_reads_ac_without_handbrake(self):
         self.memory.add(AC)
@@ -133,6 +138,27 @@ class TelemetryTest(unittest.TestCase):
         self.assertEqual((f.gas, f.clutch, f.clutch_up, f.handbrake, f.live), (0, 1, 1, 0, True))
 
 
+    def test_game_without_a_pause_value(self):
+        game = app.check_game({**{k: v for k, v in EVO.items() if k != "title"},
+                               "paused": None})
+        self.telemetry = Telemetry([game], self.memory)
+        self.memory.add(game)
+        self.memory.put(game, speed=100, gear=5, status=2)
+        for _ in range(40):
+            f = self.tick(game)
+        self.assertFalse(f.frozen)
+        for _ in range(20):
+            f = self.tick(game)
+        self.assertTrue(f.frozen)
+        self.memory.put(game, speed=100.001, status=0)
+        f = self.tick(game)
+        self.assertEqual((f.frozen, f.live, f.halted), (False, False, True))
+        self.telemetry = Telemetry([EVO], self.memory)      # EVO tells about a pause
+        for _ in range(100):
+            f = self.tick(EVO)
+        self.assertFalse(f.frozen)
+
+
 class GamesFileTest(unittest.TestCase):
     """Uses a temporary folder in place of the real one."""
 
@@ -177,6 +203,7 @@ class GamesFileTest(unittest.TestCase):
             lambda g: g.update(exe="acs.exe"), lambda g: g.update(exe=[]),
             lambda g: g.update(exe=["a\\acs.exe"]), lambda g: g.update(name=""),
             lambda g: g.update(live="2"), lambda g: g.update(clutch_up=2),
+            lambda g: g.update(paused="3"), lambda g: g.update(paused=2),
             lambda g: g.update(tested=1), lambda g: g.update(dll="x"),
         ]
         for number, change in enumerate(changes):

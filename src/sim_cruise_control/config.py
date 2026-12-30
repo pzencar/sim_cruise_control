@@ -22,6 +22,8 @@ DEFAULTS = {
     "pulse_period_s": 0.12,      # keyboard mode: length of one on/off cycle
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
+    "brake_pedal": None,         # the same for the brake and the clutch. None = use the
+    "clutch_pedal": None,        # values of the game
     "clutch_action": "pause",    # "pause" or "cancel"
     "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
     "sounds": True,
@@ -51,6 +53,11 @@ DEFAULTS = {
     "handbrake_cancel": 0.10,
     "clutch_released": 0.90,     # 1.0 = pedal up
     "pause_limit_s": 4.0,        # longest clutch/neutral time before it cancels
+}
+
+PEDALS = {
+    "pedal": "My throttle pedal", "brake_pedal": "My brake pedal",
+    "clutch_pedal": "My clutch pedal",
 }
 
 CHOICES = {
@@ -131,7 +138,7 @@ def fix_setting(name, value):
     if name in ("overlay_x", "overlay_y"):
         if value is None or is_whole(value, -100000, 100000):
             return value
-    if name == "pedal":
+    if name in PEDALS:
         if value is None:
             return None
         if (isinstance(value, dict) and is_device(value.get("device"))
@@ -140,6 +147,15 @@ def fix_setting(name, value):
                 and abs(value["pressed"] - value["released"]) > 1000):
             return {k: value[k] for k in ("device", "axis", "released", "pressed")}
     raise ValueError
+
+
+def same_axis(cfg, name, pedal):
+    """Return the other pedal that already uses this axis, or None."""
+    for other in PEDALS:
+        if other != name and pedal and cfg[other] and all(
+                cfg[other][k] == pedal[k] for k in ("device", "axis")):
+            return other
+    return None
 
 
 def clean_config(saved):
@@ -164,6 +180,10 @@ def clean_config(saved):
                     wrong.append(name)
             except ValueError:
                 wrong.append(name)
+    for name in ("clutch_pedal", "brake_pedal"):
+        if same_axis(cfg, name, cfg[name]):
+            cfg[name] = None
+            wrong.append(name)
     return cfg, wrong
 
 

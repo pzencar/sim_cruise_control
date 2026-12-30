@@ -12,6 +12,8 @@ from .control import Frame
 # How to read each game. A field is: which map, byte offset, "i" (int32) or "f" (float32).
 # Speed is in km/h. Gear is 0 = reverse, 1 = neutral, 2 = first. Pedals are 0 to 1.
 # "clutch_up" is the clutch value with the pedal up. None = unknown, so it is learned.
+# "live" and "paused" are values of the status. Any other value means that the drive has ended.
+# Without "paused", every value that is not "live" counts as a pause.
 # "title" is used only when Windows hides the name of the game's .exe.
 GAMES = [
     {"name": "Assetto Corsa EVO", "exe": ["assettocorsaevo.exe"], "title": "assetto corsa evo",
@@ -20,14 +22,14 @@ GAMES = [
                 "brake": ["physics", 8, "f"], "gear": ["physics", 16, "i"],
                 "speed": ["physics", 28, "f"], "clutch": ["physics", 364, "f"],
                 "status": ["graphics", 4, "i"], "handbrake": ["graphics", 84, "f"]},
-     "live": 2, "clutch_up": 1.0, "tested": True},
+     "live": 2, "paused": 3, "clutch_up": 1.0, "tested": True},
     {"name": "Assetto Corsa", "exe": ["acs.exe"],
      "physics": r"Local\acpmf_physics", "graphics": r"Local\acpmf_graphics",
      "fields": {"packet_id": ["physics", 0, "i"], "gas": ["physics", 4, "f"],
                 "brake": ["physics", 8, "f"], "gear": ["physics", 16, "i"],
                 "speed": ["physics", 28, "f"], "clutch": ["physics", 364, "f"],
                 "status": ["graphics", 4, "i"]},
-     "live": 2, "clutch_up": None, "tested": False},
+     "live": 2, "paused": 3, "clutch_up": None, "tested": False},
 ]
 FIELDS = ("packet_id", "speed", "gear", "brake", "gas", "clutch", "handbrake", "status")
 REQUIRED_FIELDS = FIELDS[:4]
@@ -43,7 +45,8 @@ def check_game(raw):
         return isinstance(value, str) and re.fullmatch(r"(Local\\)?[\w .$-]{1,100}", value)
 
     need(isinstance(raw, dict), "a game must be written in { }")
-    known = ("name", "exe", "physics", "graphics", "fields", "live", "clutch_up", "tested")
+    known = ("name", "exe", "physics", "graphics", "fields", "live", "paused",
+             "clutch_up", "tested")
     for key in raw:
         need(key in known, f"unknown entry \"{key[:40]}\"")
     name, exe, fields = raw.get("name"), raw.get("exe"), raw.get("fields")
@@ -69,12 +72,16 @@ def check_game(raw):
         need(place[2] in ("i", "f"), f"field \"{field}\": the type must be \"i\" or \"f\"")
     need("status" not in fields or is_whole(raw.get("live"), -2**31, 2**31 - 1),
          "\"live\" must be a whole number when there is a \"status\" field")
+    need(raw.get("paused") is None or is_whole(raw["paused"], -2**31, 2**31 - 1),
+         "\"paused\" must be a whole number, or null")
+    need(raw.get("paused") is None or raw["paused"] != raw.get("live"),
+         "\"paused\" and \"live\" must be different")
     up = raw.get("clutch_up")
     need(up is None or is_number(up) and 0 <= up <= 1, "\"clutch_up\" must be 0 to 1, or null")
     need(isinstance(raw.get("tested", False), bool), "\"tested\" must be true or false")
     return {"name": name.strip(), "exe": [e.lower() for e in exe], "physics": raw["physics"],
             "graphics": raw.get("graphics"), "fields": fields, "live": raw.get("live"),
-            "clutch_up": up, "tested": raw.get("tested", False)}
+            "paused": raw.get("paused"), "clutch_up": up, "tested": raw.get("tested", False)}
 
 
 def load_games():
@@ -144,6 +151,7 @@ class GameReader:
     """Reads one game."""
 
     STALE_S = 0.3
+    FROZEN_S = 0.5
 
     def __init__(self, game, memory):
         self.game, self.memory = game, memory
@@ -153,6 +161,7 @@ class GameReader:
         self.maps = {}
         self.next_try = 0.0
         self.seen = False       # the game's own window was in front at least once
+        self.last = None        # what the memory says now, also when the game stopped writing
 
     def _open(self, now):
         self.next_try = now + 1
@@ -163,6 +172,7 @@ class GameReader:
                 return False
             self.maps[where] = opened
         self.last_id, self.changed, self.moving = None, now, False
+        self.speed, self.speed_changed = None, now
         return True
 
     def close(self):
@@ -170,6 +180,7 @@ class GameReader:
             self.memory.close(opened)
         self.maps = {}
         self.seen = False
+        self.last = None
 
     def read(self, now):
         """Return a Frame, or None when the game sends no fresh data."""
@@ -178,6 +189,7 @@ class GameReader:
         data = {where: self.memory.read(opened) for where, opened in self.maps.items()}
         v = {name: struct.unpack_from("<" + kind, data[where], offset)[0]
              for name, (where, offset, kind) in self.game["fields"].items()}
+        self.last = self._frame(v)
         if self.last_id is None:
             self.last_id = v["packet_id"]
             return None
@@ -185,14 +197,30 @@ class GameReader:
             self.last_id, self.changed, self.moving = v["packet_id"], now, True
         elif not self.moving or now - self.changed > self.STALE_S:
             if now - self.changed > 5:
-                self.close()        # the game may have restarted
+                self.close()        # the game may have restarted, or ended
+                self._open(now)
             return None
+        if self.last:
+            self._check_frozen(self.last, now)
+        return self.last
+
+    def _check_frozen(self, frame, now):
+        """For games that do not tell about a pause: a real speed always changes a little."""
+        if frame.speed != self.speed:
+            self.speed, self.speed_changed = frame.speed, now
+        frame.frozen = (self.game.get("paused") is None and self.game["fields"]["speed"][2] == "f"
+                        and now - self.speed_changed > self.FROZEN_S)
+
+    def _frame(self, v):
+        """Return a Frame, or None for values that make no sense."""
         if not all(math.isfinite(x) for x in v.values()) or not 0 <= v["speed"] < 600:
             return None
         return Frame(v["speed"], v.get("gas", 0.0), v["brake"], v.get("clutch", 1.0),
                      v.get("handbrake", 0.0), int(v["gear"]),
                      "status" not in v or v["status"] == self.game["live"],
-                     clutch_up=self.game["clutch_up"] if "clutch" in v else 1.0)
+                     clutch_up=self.game["clutch_up"] if "clutch" in v else 1.0,
+                     halted="status" in v and v["status"] != self.game["live"]
+                     and self.game.get("paused") in (None, v["status"]))
 
 
 class Telemetry:

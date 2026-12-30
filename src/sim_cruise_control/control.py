@@ -7,12 +7,14 @@ class Frame:
     """The telemetry values that the controller needs."""
 
     def __init__(self, speed=0.0, gas=0.0, brake=0.0, clutch=1.0, handbrake=0.0,
-                 gear=2, live=True, pedal=None, clutch_up=1.0):
+                 gear=2, live=True, pedal=None, clutch_up=1.0, halted=False):
         self.speed, self.gas, self.brake = speed, gas, brake
         self.clutch, self.handbrake = clutch, handbrake
         self.gear, self.live = gear, live   # gear: 0 = R, 1 = N, 2 = first
         self.pedal = pedal                  # the driver's own throttle, None = unknown
         self.clutch_up = clutch_up          # clutch value with the pedal up, None = unknown
+        self.halted = halted                # not live, but it can continue: the game is paused
+        self.frozen = False                 # the speed is exactly the same for some time
 
 
 class Cruise:
@@ -20,6 +22,7 @@ class Cruise:
 
     PEDAL_UP = 0.03
     PEDAL_CANCEL = 0.08
+    READY_S = 0.35      # after waiting, everything must be fine for this long
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -28,6 +31,8 @@ class Cruise:
         self.last_target = 0.0
         self.clutch_up = 1.0
         self.message = ""
+        self.waiting = ""       # why it may not drive now, for example during a pause
+        self.steady = 0.0
         self._reset(0.0, 0.0)
 
     def _reset(self, speed, throttle):
@@ -60,13 +65,13 @@ class Cruise:
             self._reset(frame.speed, min(frame.gas, c["max_throttle"]))
             # The foot is usually still on the throttle here, so start with the pedal.
             self.driver = (frame.pedal or 0.0) > self.PEDAL_UP
-            self.active = True
+            self.active, self.waiting = True, ""
             self.message = f"ON {self.target:.0f} km/h"
         return self.active
 
     def cancel(self, reason):
         if self.active:
-            self.active = False
+            self.active, self.waiting = False, ""
             self.message = f"OFF ({reason})"
 
     def change(self, direction):
@@ -112,13 +117,32 @@ class Cruise:
             self.driver = f.pedal > max(wanted, self.PEDAL_UP)
         return self.driver
 
+    def wait(self, problem, dt):
+        """Wait while there is a `problem`, then continue. Call it before every step.
+
+        While `waiting` is set, no throttle may be sent, and everything that the driver does
+        is ignored. The first step after it checks all of that again.
+        """
+        if problem:
+            self.waiting, self.steady = problem, 0.0
+            self.message = f"Waiting ({problem})"
+        elif self.waiting:
+            self.steady += dt
+            if self.steady >= self.READY_S:
+                self.waiting = ""
+                self.message = f"ON {self.target:.0f} km/h"
+                # The gap must not look like a crash or like a car that is too slow.
+                self.reference = None
+                self.paused = self.behind = 0.0
+                self.history.clear()
+
     def step(self, f, dt):
         """Return the throttle, 0 to 1."""
         if not self.active:
             return 0.0
         c = self.cfg
         if not f.live:
-            self.cancel("game paused or not live")
+            self.cancel("game not live")
         elif f.brake > c["brake_cancel"]:
             self.cancel("brake")
         elif f.handbrake > c["handbrake_cancel"]:
@@ -136,6 +160,8 @@ class Cruise:
         if not self.active:
             return 0.0
 
+        if self.reference is None:      # it continues from the speed of now
+            self.reference = f.speed
         if self._clutch_pressed(f) or f.gear == 1:   # changing gear
             self.paused += dt
             self.reference = f.speed

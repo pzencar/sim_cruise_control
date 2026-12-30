@@ -17,11 +17,16 @@ class GameWindow:
         self.k.QueryFullProcessImageNameW.argtypes = [C.c_void_p, C.c_uint32, C.c_wchar_p,
                                                       C.c_void_p]
         self.k.CloseHandle.argtypes = [C.c_void_p]
+        self.u.IsWindow.argtypes = [C.c_void_p]
         self.last = (None, ("", ""))
+        self.handle = None      # the window in front
+
+    def exists(self, window):
+        return bool(self.u.IsWindow(window))
 
     def current(self):
         """The window in front as (exe name, title). The exe is None when Windows hides it."""
-        window = self.u.GetForegroundWindow()
+        window = self.handle = self.u.GetForegroundWindow()
         if not window:
             return "", ""
         if window != self.last[0]:
@@ -114,7 +119,7 @@ class VJoyThrottle:
             raise RuntimeError("Set your throttle pedal first, vJoy needs it.")
 
     def set(self, level, _dt):
-        real = self.sticks.pedal(self.pedal) if self.pedal else 0.0
+        real = self.sticks.pedal(self.pedal) or 0.0
         value = max(level, real)
         self.dll.SetAxis(1 + int(value * 0x7FFF), self.id, 0x30)
 
@@ -173,9 +178,10 @@ class Sticks:
         return None if info is None else getattr(info, axis)
 
     def pedal(self, p):
-        raw = self.axis(p["device"], p["axis"])
+        """0 = released, 1 = pressed, None = not set or not connected."""
+        raw = self.axis(p["device"], p["axis"]) if p else None
         if raw is None:
-            return 0.0
+            return None
         level = (raw - p["released"]) / (p["pressed"] - p["released"])
         return max(0.0, min(1.0, (level - 0.02) / 0.96))    # small dead zones
 
@@ -209,6 +215,10 @@ class Buttons:
                 self.repeat[name] = now + 0.25
             self.was[name] = down
         return result
+
+    def stop_repeat(self):
+        """A button that is still held does nothing until it is pressed again."""
+        self.repeat.clear()
 
     def all_down(self, sticks=True):
         """Everything that is held now, used to learn a new button."""

@@ -3,7 +3,8 @@ import ctypes as C
 import sys
 
 from . import APP_NAME, __version__
-from .config import CHOICES, NUMBERS, OVERLAY, TUNING, load_config, save_config
+from .config import (CHOICES, NUMBERS, OVERLAY, PEDALS, TUNING, load_config, same_axis,
+                     save_config)
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
@@ -68,7 +69,8 @@ class App:
 
         for name, text in BUTTON_TEXT.items():
             self._learn_row(controls, name, text)
-        self._learn_row(controls, "pedal", "My throttle pedal")
+        for name, text in PEDALS.items():
+            self._learn_row(controls, name, text)
         for name in ("clutch_action", "pedal_action"):
             self._choice_row(behaviour, name)
         for name, spec in NUMBERS.items():
@@ -117,6 +119,9 @@ class App:
         self.labels[name].grid(row=row, column=1, sticky="w")
         self.ttk.Button(tab, text="Change", command=lambda: self._learn(name)).grid(
             row=row, column=2, sticky="e")
+        if name in PEDALS:
+            self.ttk.Button(tab, text="Clear", command=lambda: self._clear(name)).grid(
+                row=row, column=3, sticky="e", padx=(6, 0))
 
     def _choice_row(self, tab, name):
         text, options = CHOICES[name]
@@ -150,7 +155,7 @@ class App:
             if value != self.cfg[name]:
                 self._set(name, value)
                 if name == "pulse_period_s":
-                    self.engine.ask("output")
+                    self.engine.ask("pulse")
         box.configure(command=changed)
         box.bind("<Return>", changed)
         box.bind("<FocusOut>", changed)
@@ -213,20 +218,31 @@ class App:
         self._show_names()
         self.waiting = name
         self.root.focus_set()       # so that Space does not press "Change" again
-        self.labels[name].configure(text="Press it fully, then release..." if name == "pedal"
+        self.labels[name].configure(text="Press firmly, then release..." if name == "brake_pedal"
+                                    else "Press it fully, then release..." if name in PEDALS
                                     else "Press a key..." if name == "throttle_key"
                                     else "Press a button or key...")
         self.note = ("Start with your foot off. You have 5 seconds. Do not move the wheel "
-                     "or other pedals." if name == "pedal" else "")
+                     "or other pedals." if name in PEDALS else "")
+        if name == "brake_pedal":
+            self.note += " Press the brake as firmly as in normal driving."
         self.engine.ask("learn", name)
+
+    def _clear(self, name):
+        self.waiting = None
+        self.engine.ask("learn", None)
+        self._set(name, None)
+        self.engine.ask("output")
+        self._show_names()
 
     def _show_names(self):
         for name in BUTTON_TEXT:
             self.labels[name].configure(text=button_name(self.cfg["buttons"][name]))
-        pedal = self.cfg["pedal"]
-        self.labels["pedal"].configure(
-            text=f"Device {pedal['device'].split('#')[0]}: axis {pedal['axis']}"
-            if pedal else "not set")
+        for name in PEDALS:
+            pedal = self.cfg[name]
+            self.labels[name].configure(
+                text=f"Device {pedal['device'].split('#')[0]}: axis {pedal['axis']}"
+                if pedal else "not set")
         self.labels["throttle_key"].configure(text=key_name(self.cfg["throttle_scancode"]))
 
     def _finish_learning(self, name, result):
@@ -234,10 +250,13 @@ class App:
             self.waiting = None
         if not result:
             self.note = "Nothing was detected, so the old setting stays."
+        elif name in PEDALS and same_axis(self.cfg, name, result):
+            other = PEDALS[same_axis(self.cfg, name, result)]
+            self.note = f"\"{other}\" already uses this axis, so the old setting stays."
         elif name in BUTTON_TEXT:
             self._set("buttons", {**self.cfg["buttons"], name: result})
         else:
-            self._set("pedal" if name == "pedal" else "throttle_scancode", result)
+            self._set(name if name in PEDALS else "throttle_scancode", result)
             self.engine.ask("output")
         if not self.waiting:
             self._show_names()
@@ -247,21 +266,27 @@ class App:
             self._finish_learning(*self.engine.results.get())
         self._save_overlay_changes()
         v = self.engine.view
-        if v["speed"] is None:
+        if v["active"] and v["paused"]:
+            state, colour = f"PAUSED  {v['target']:.0f} km/h", "#b36b00"
+        elif v["speed"] is None:
             state, colour = "Waiting for a game", "#666666"
         elif v["active"]:
             state, colour = f"ON  {v['target']:.0f} km/h", "#11803a"
         else:
             state, colour = "OFF", "#333333"
-        if v["active"] and v["driver"]:
+        if v["active"] and v["driver"] and not v["paused"]:
             state += "  (your pedal)"
         self.state.configure(text=state, foreground=colour)
         parts = []
         if v["speed"] is not None:
             parts.append(f"Speed {v['speed']:.0f} km/h")
         parts.append(f"{v['devices']} USB devices")
-        if v["pedal"] is not None:
-            parts.append(f"Pedal {v['pedal'] * 100:.0f}%")
+        for name, text in (("pedal", "Throttle"), ("brake_pedal", "Brake"),
+                           ("clutch_pedal", "Clutch")):
+            if self.cfg[name]:
+                level = v["levels"].get(name)
+                parts.append(f"{text} not connected" if level is None else
+                             f"{text} {level * 100:.0f}%")
         if v["message"]:
             parts.append(v["message"])
         hint = self.engine.error or self.note

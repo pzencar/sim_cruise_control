@@ -21,7 +21,7 @@ It can also show a small transparent display over the game:
 
 - The app finds the running game by itself and shows its name. Games that nobody has tested
   are marked "(untested)".
-- It works only while the window of that game is in front.
+- It presses the key only while the window of that game is in front.
 - In Assetto Corsa the app cannot see the handbrake, so the handbrake does not turn it off.
   It also takes the clutch position at the moment you start cruise control as "not pressed".
 - Racing-only games are left out on purpose. Please do not add them.
@@ -39,7 +39,7 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.1.4.zip` from the **Releases** page of this project on GitHub.
+1. Download `Sim-Cruise-Control-1.1.5.zip` from the **Releases** page of this project on GitHub.
 2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
    inside the zip, and do not use `Program Files`, or it cannot save your settings.
 3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
@@ -57,7 +57,7 @@ yourself if you trust it. You can:
   check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
 
   ```powershell
-  gh attestation verify .\Sim-Cruise-Control-1.1.4.zip --repo OWNER/REPOSITORY
+  gh attestation verify .\Sim-Cruise-Control-1.1.5.zip --repo OWNER/REPOSITORY
   ```
 
   This shows which source code and which build made the file. It does not check if the code is good.
@@ -65,7 +65,7 @@ yourself if you trust it. You can:
   same page. Capital and small letters do not matter:
 
   ```powershell
-  Get-FileHash .\Sim-Cruise-Control-1.1.4.zip -Algorithm SHA256
+  Get-FileHash .\Sim-Cruise-Control-1.1.5.zip -Algorithm SHA256
   ```
 
 - **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
@@ -107,7 +107,7 @@ switch to the game. The app then holds the key for 1.5 seconds.
 - you press the off button, the brake or the handbrake
 - you select reverse, or the speed falls more than 8 km/h below the lowest speed
 - the car stops suddenly, for example in a crash
-- the game is paused, sends no data, or is not the window in front
+- the game is closed, or you leave the drive, for example to the main menu or a replay
 - the clutch is pressed or the car is in neutral for more than 4 seconds
 - the car stays more than 20 km/h too slow for 3 seconds (try a lower gear)
 - you choose **Turn cruise control off** for the clutch or the throttle, and press it
@@ -117,12 +117,22 @@ switch to the game. The app then holds the key for 1.5 seconds.
 - you press the clutch or go through neutral to change gear
 - you press your throttle pedal to go faster. Release the pedal to return to the set speed.
   This needs **My throttle pedal** to be set.
+- you pause the game, switch to another window, or the game sends no data for a moment
+
+**While the game is paused or another window is in front,** the app releases the throttle key and
+ignores your buttons and pedals. So nothing turns cruise control off or changes the speed. When you
+are back, it waits about a third of a second and then continues with the same set speed. If you hold
+the brake, the handbrake or the clutch at that moment, it does what it always does. If the car is
+too slow or in reverse, cruise control turns off.
+
+Online, the game does not stop when you switch windows. The car then rolls on without throttle from
+cruise control, and nobody steers. That stays your job.
 
 **Good to know:**
 
 - It never brakes. Downhill the car can go over the set speed.
 - It presses a real key. If you leave it on and open the game chat, it types `w`. Turn it off
-  first.
+  first. The same can happen in a menu of the game if the game does not report a pause.
 
 ## Overlay
 
@@ -135,7 +145,7 @@ The overlay is a small display without a border that stays on top of the game. C
 | Small number | Your speed now |
 | **ON**, green | Cruise control holds the speed |
 | **PEDAL**, blue | You press your throttle pedal more than cruise control does |
-| **PAUSED**, amber | The clutch is pressed or the car is in neutral |
+| **PAUSED**, amber | The clutch is pressed, the car is in neutral, the game is paused, or another window is in front |
 | **OFF**, grey | Cruise control is off. The reason is shown for 3 seconds |
 
 **To move it:** drag it with the left mouse button from anywhere on it. It snaps to the edges and
@@ -168,6 +178,13 @@ Changes are saved at once.
 | Faster, Slower | Next speed step up or down. Hold to repeat. At first `F8` and `F7` |
 | Resume last speed | Starts again with the last set speed. At first `F5` |
 | My throttle pedal | Your real pedal, so that it can take over |
+| My brake pedal | Not needed. Your real brake also turns cruise control off, next to the brake value of the game |
+| My clutch pedal | Not needed. The app then uses your real clutch and not the clutch value of the game. This helps if an automatic clutch or a shift assist pauses cruise control |
+
+To set a pedal, click **Change**, start with your foot off, press it and release it. You have
+5 seconds. Press the brake as firmly as in normal driving, because many brake pedals measure force.
+The window then shows how far each pedal is pressed. **Clear** removes a pedal. If a brake or clutch
+pedal is not connected, the app uses the values of the game.
 
 **Behaviour**
 
@@ -269,6 +286,7 @@ The file is a list of games. Each game has:
 | `physics`, `graphics` | Names of the shared memory maps. `graphics` can be `null` |
 | `fields` | Where each value is: map, byte offset, and `"i"` (int32) or `"f"` (float32) |
 | `live` | Value of `status` while you drive. Needed if there is a `status` field |
+| `paused` | Not needed. Value of `status` while the game is paused. Any other value then means that the drive has ended |
 | `clutch_up` | Clutch value with the pedal up, 0 to 1. Use `null` if you do not know |
 | `tested` | `true` removes the "(untested)" mark |
 
@@ -281,7 +299,11 @@ The file is a list of games. Each game has:
 | `gas` | no | 0 to 1. Without it, the start can be less smooth |
 | `clutch` | no | 0 to 1. Without it, the clutch does nothing |
 | `handbrake` | no | 0 to 1. Without it, the handbrake does not turn cruise control off |
-| `status` | no | Without it, a paused game is noticed only when `packet_id` stops |
+| `status` | no | Tells the app if you drive |
+
+Without `status` or `paused`, the app notices a pause only because another window is in front, the
+data stops, or the speed stays exactly the same. This can take about half a second, and the app may
+press the throttle key until then. Without `paused`, any `status` other than `live` is a pause.
 
 Offsets must be 0 to 65535 and a multiple of 4. A game in `games.json` is used before a
 built-in game with the same `exe`.
@@ -309,7 +331,7 @@ versions from `tools/requirements-build.txt`, runs the tests, and makes
 `dist\Sim Cruise Control.exe`. This is one file for your own use, and it keeps its settings in `dist`.
 
 `build.bat --folder` makes the release instead, with the app as a normal folder in a zip:
-`release\1.1.4\Sim-Cruise-Control-1.1.4.zip` and `release\1.1.4\SHA256SUMS.txt`.
+`release\1.1.5\Sim-Cruise-Control-1.1.5.zip` and `release\1.1.5\SHA256SUMS.txt`.
 
 GitHub runs `build.bat --folder` for every push and pull request (`.github/workflows/build.yml`).
 Your zip will not have the same SHA256 as the download, for example because of the file times.
@@ -320,7 +342,7 @@ For the maintainer:
 
 1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
 2. Merge everything into the default branch and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.1.4` and `git push origin v1.1.4`.
+3. Push a tag with the same version, for example `git tag v1.1.5` and `git push origin v1.1.5`.
 4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
    only when the repository is public, so make it public before you push the tag.
 5. Download the zip from the draft, test it in the game, and then publish the draft.

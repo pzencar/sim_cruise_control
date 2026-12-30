@@ -14,6 +14,7 @@
       "status": ["graphics", 4, "i"]
     },
     "live": 2,
+    "paused": 3,
     "clutch_up": null,
     "tested": false
   }
