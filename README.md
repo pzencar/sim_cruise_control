@@ -179,12 +179,11 @@ Changes are saved at once.
 | Resume last speed | Starts again with the last set speed. At first `F5` |
 | My throttle pedal | Your real pedal, so that it can take over |
 | My brake pedal | Not needed. Your real brake also turns cruise control off, next to the brake value of the game |
-| My clutch pedal | Not needed. The app then uses your real clutch and not the clutch value of the game. This helps if an automatic clutch or a shift assist pauses cruise control |
 
 To set a pedal, click **Change**, start with your foot off, press it and release it. You have
 5 seconds. Press the brake as firmly as in normal driving, because many brake pedals measure force.
-The window then shows how far each pedal is pressed. **Clear** removes a pedal. If a brake or clutch
-pedal is not connected, the app uses the values of the game.
+The window then shows how far each pedal is pressed. **Clear** removes a pedal. The clutch always
+comes from the game.
 
 **Behaviour**
 

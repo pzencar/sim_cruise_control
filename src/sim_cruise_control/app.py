@@ -281,8 +281,7 @@ class App:
         if v["speed"] is not None:
             parts.append(f"Speed {v['speed']:.0f} km/h")
         parts.append(f"{v['devices']} USB devices")
-        for name, text in (("pedal", "Throttle"), ("brake_pedal", "Brake"),
-                           ("clutch_pedal", "Clutch")):
+        for name, text in (("pedal", "Throttle"), ("brake_pedal", "Brake")):
             if self.cfg[name]:
                 level = v["levels"].get(name)
                 parts.append(f"{text} not connected" if level is None else

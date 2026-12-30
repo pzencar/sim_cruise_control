@@ -124,7 +124,7 @@ class Engine(threading.Thread):
 
             self.sticks.poll()
             levels = {name: self.sticks.pedal(cfg[name]) for name in PEDALS}
-            # Not connected = not pressed. Only the brake and the clutch can come from the game.
+            # Not connected = not pressed. Only the brake can come from the game.
             pedal = (levels["pedal"] or 0.0) if cfg["pedal"] else None
             focus = window.current()
             frame = telemetry.read(focus)
@@ -182,8 +182,6 @@ class Engine(threading.Thread):
         frame.pedal = pedal
         if levels["brake_pedal"] is not None:
             frame.brake = max(frame.brake, levels["brake_pedal"])
-        if levels["clutch_pedal"] is not None:
-            frame.clutch, frame.clutch_up = 1.0 - levels["clutch_pedal"], 1.0
 
     def _problem(self, cruise, frame, reader, in_front, window_exists):
         """Turn off when the drive has ended. Return why it must wait, or ""."""

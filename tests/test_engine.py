@@ -346,7 +346,7 @@ class CheckboxTest(unittest.TestCase):
 
     def test_pedals_are_learned_checked_and_cleared(self):
         window = self.open()
-        for name, axis in (("pedal", "X"), ("brake_pedal", "Y"), ("clutch_pedal", "Z")):
+        for name, axis in (("pedal", "X"), ("brake_pedal", "Y")):
             window._finish_learning(name, {**PEDAL, "axis": axis})
             self.assertEqual(config.load_config()[0][name]["axis"], axis)
         window._finish_learning("brake_pedal", {**PEDAL, "axis": "X"})
@@ -355,14 +355,14 @@ class CheckboxTest(unittest.TestCase):
         window._finish_learning("brake_pedal", {**PEDAL, "axis": "Y", "pressed": 30000})
         self.assertEqual(window.cfg["brake_pedal"]["pressed"], 30000)
         window.engine.stop()
-        window.engine.view = {**window.engine.view, "levels": {
-            "pedal": 0.25, "brake_pedal": None, "clutch_pedal": 1.0}}
+        window.engine.view = {**window.engine.view,
+                              "levels": {"pedal": 0.25, "brake_pedal": None}}
         window._refresh()
-        for text in ("Throttle 25%", "Brake not connected", "Clutch 100%"):
+        for text in ("Throttle 25%", "Brake not connected"):
             self.assertIn(text, window.detail["text"])
         for name in config.PEDALS:
             window._clear(name)
-        self.assertEqual([config.load_config()[0][name] for name in config.PEDALS], [None] * 3)
+        self.assertEqual([config.load_config()[0][name] for name in config.PEDALS], [None] * 2)
         self.assertEqual(window.labels["brake_pedal"]["text"], "not set")
         window.close()
 

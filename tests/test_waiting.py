@@ -280,7 +280,7 @@ class WaitingTest(SimulationTest):
 
 
 class PedalsTest(SimulationTest):
-    """The driver's own brake and clutch pedals."""
+    """The driver's own brake pedal."""
 
     def test_brake(self):
         rest, half = {"Y": 60000}, {"Y": 50000}
@@ -290,26 +290,16 @@ class PedalsTest(SimulationTest):
         self.is_off(2.1, "brake")       # the brake of the game still counts
 
     def test_not_connected(self):
-        self.run_with(brake_pedal=DOWN, clutch_pedal=UP)
+        self.run_with(brake_pedal=DOWN)
         self.drives(2, 8)
-        self.assertEqual(self.sim.view(8)["levels"],
-                         {"pedal": None, "brake_pedal": None, "clutch_pedal": None})
+        self.assertEqual(self.sim.view(8)["levels"], {"pedal": None, "brake_pedal": None})
+
+    def test_clutch_always_comes_from_the_game(self):
+        self.run_with((0, {"axes": {"X": 0}}), (2, {"axes": {"X": 65535}}),
+                      clutch_pedal=UP, clutch_action="cancel")
+        self.drives(2, 8)
         self.run_with((2, {"clutch": 0.0}), clutch_pedal=UP, clutch_action="cancel")
         self.is_off(2.1, "clutch")
-
-    def test_clutch(self):
-        rest, small, pressed = {"X": 0}, {"X": 5000}, {"X": 12000}
-        automatic = [(2 + i * 0.5, {"clutch": i % 2}) for i in range(8)]    # shift assists
-        self.run_with((0, {"axes": rest}), *automatic, (7, {"axes": small}),
-                      clutch_pedal=UP, clutch_action="cancel")
-        self.drives(2, 8)
-        self.run_with((0, {"axes": rest}), (2, {"axes": pressed}),
-                      clutch_pedal=UP, clutch_action="cancel")
-        self.is_off(2.1, "clutch")
-        self.run_with((0, {"axes": rest}), (2, {"axes": pressed}), (3, {"axes": rest}),
-                      clutch_pedal=UP)
-        self.waits(2.011, 3)
-        self.drives(3.1, 8)
 
 
 if __name__ == "__main__":

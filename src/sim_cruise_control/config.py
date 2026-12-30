@@ -22,8 +22,7 @@ DEFAULTS = {
     "pulse_period_s": 0.12,      # keyboard mode: length of one on/off cycle
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
-    "brake_pedal": None,         # the same for the brake and the clutch. None = use the
-    "clutch_pedal": None,        # values of the game
+    "brake_pedal": None,         # the same for the brake. None = use the value of the game
     "clutch_action": "pause",    # "pause" or "cancel"
     "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
     "sounds": True,
@@ -55,10 +54,7 @@ DEFAULTS = {
     "pause_limit_s": 4.0,        # longest clutch/neutral time before it cancels
 }
 
-PEDALS = {
-    "pedal": "My throttle pedal", "brake_pedal": "My brake pedal",
-    "clutch_pedal": "My clutch pedal",
-}
+PEDALS = {"pedal": "My throttle pedal", "brake_pedal": "My brake pedal"}
 
 CHOICES = {
     "clutch_action": ("When I press the clutch", {
@@ -180,10 +176,9 @@ def clean_config(saved):
                     wrong.append(name)
             except ValueError:
                 wrong.append(name)
-    for name in ("clutch_pedal", "brake_pedal"):
-        if same_axis(cfg, name, cfg[name]):
-            cfg[name] = None
-            wrong.append(name)
+    if same_axis(cfg, "brake_pedal", cfg["brake_pedal"]):
+        cfg["brake_pedal"] = None
+        wrong.append("brake_pedal")
     return cfg, wrong
 
 

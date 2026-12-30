@@ -47,16 +47,22 @@ class ConfigTest(unittest.TestCase):
         cfg, problem = self.config({**other, "pedal_action": "mirror"})
         self.assertEqual((cfg, problem), ({**other, "pedal_action": "override"}, ""))
 
-    def test_brake_and_clutch_pedals(self):
+    def test_brake_pedal(self):
         pedal = {"device": "044f:b371#0", "axis": "Z", "released": 65535, "pressed": 0}
-        brake, clutch = {**pedal, "axis": "X"}, {**pedal, "axis": "Y"}
-        good = {"pedal": pedal, "brake_pedal": brake, "clutch_pedal": clutch}
+        brake = {**pedal, "axis": "X"}
+        good = {"pedal": pedal, "brake_pedal": brake}
         self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
         for bad in (5, "X", {}, {**brake, "axis": "Q"}, {**brake, "device": "x"},
                     {**brake, "pressed": 65000}, {**brake, "axis": "Z"}):
             cfg, problem = self.config({**good, "brake_pedal": bad})
             self.assertEqual(cfg, {**DEFAULTS, **good, "brake_pedal": None})
             self.assertIn("brake_pedal", problem)
+
+    def test_removed_clutch_pedal(self):
+        pedal = {"device": "044f:b371#0", "axis": "Z", "released": 65535, "pressed": 0}
+        for old in (pedal, None, "damaged"):
+            self.assertEqual(self.config({"pedal": pedal, "clutch_pedal": old}),
+                             ({**DEFAULTS, "pedal": pedal}, ""))
 
     def test_save_and_load(self):
         cfg = {**DEFAULTS, "notice_accepted": True, "kp": 0.1}
