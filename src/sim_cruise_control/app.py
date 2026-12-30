@@ -4,8 +4,8 @@ import sys
 from contextlib import contextmanager
 
 from . import APP_NAME, __version__
-from .config import (BRAKING, CHOICES, KEYS, NUMBERS, OVERLAY, PEDALS, TUNING, load_config,
-                     same_axis, save_config)
+from .config import (BRAKING, CHOICES, DEFAULTS, KEYS, OVERLAY, PEDALS, SPEED, THROTTLE, TUNING,
+                     load_config, same_axis, save_config)
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
@@ -21,6 +21,10 @@ NOTICE = """This is an unofficial tool. It is not made or approved by the develo
 - It is only for games. Never use it with a real vehicle.
 
 Do you accept this?"""
+
+GREY = "#666666"
+RESET = "Reset to defaults"
+NUMBERS = {**SPEED, **THROTTLE, **BRAKING, **TUNING, **OVERLAY}
 
 BUTTON_TEXT = {"toggle": "On at current speed / off", "faster": "Faster",
                "slower": "Slower", "resume": "Resume last speed"}
@@ -54,63 +58,88 @@ class App:
         self.detach = ttk.Button(header, width=16, command=lambda: self._show_overlay(
             not self.cfg["overlay"]))
         self.detach.pack(side="right")
-        self.detail = ttk.Label(top, width=62, wraplength=470)
+        self.wide = round(root.winfo_fpixels("1i") / 96 * 700)      # pixels
+        self.detail = ttk.Label(top, wraplength=self.wide)
         self.detail.pack(anchor="w")
-        self.warning = ttk.Label(top, wraplength=470, foreground="#b00020",
+        self.warning = ttk.Label(top, wraplength=self.wide, foreground="#b00020",
                                  font=("Segoe UI", 10, "bold"))
 
         tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=12, pady=8)
-        controls, behaviour, overlay, advanced = (ttk.Frame(tabs, padding=12) for _ in range(4))
-        tabs.add(controls, text="Controls")
-        tabs.add(behaviour, text="Behaviour")
-        tabs.add(overlay, text="Overlay")
-        tabs.add(advanced, text="Advanced")
-        for tab in (controls, behaviour, overlay, advanced):
-            tab.columnconfigure(1, weight=1)
+        controls, behaviour, overlay, advanced = (ttk.Frame(tabs, padding=(12, 4, 12, 10))
+                                                  for _ in range(4))
+        for tab, text in ((controls, "Controls"), (behaviour, "Behaviour"), (overlay, "Overlay"),
+                          (advanced, "Advanced")):
+            tabs.add(tab, text=text)
+            tab.columnconfigure(2, weight=1)        # the help texts
 
+        self._heading(controls, "Buttons")
         for name, text in BUTTON_TEXT.items():
             self._learn_row(controls, name, text)
+        self._heading(controls, "Pedals")
         self._learn_row(controls, "pedal", PEDALS["pedal"])
         with self._brake_rows(controls):
             self._learn_row(controls, "brake_pedal", PEDALS["brake_pedal"])
-        for name in ("clutch_action", "pedal_action"):
+        self._help(controls, "The app needs your real pedals to notice when you take over. "
+                             "Everything else comes from the game.")
+
+        self._heading(behaviour, "Speed")
+        self._number_rows(behaviour, SPEED)
+        self._heading(behaviour, "Throttle")
+        for name in ("pedal_action", "clutch_action"):
             self._choice_row(behaviour, name)
-        for name, spec in NUMBERS.items():
-            self._number_row(behaviour, name, spec)
-        self._check_row(behaviour, "braking", "Slow down with the brakes", self._set_braking)
+        self._number_rows(behaviour, THROTTLE)
+        self._heading(behaviour, "Brakes")
+        self._check_row(behaviour, "braking", "Slow down with the brakes", self._set_braking,
+                        "Taps the brake key. It is not an emergency brake and sees no traffic.")
         with self._brake_rows(behaviour):
-            for name, spec in BRAKING.items():
-                self._number_row(behaviour, name, spec)
-        self._check_row(behaviour, "sounds", "Play sounds", self._set_sounds)
+            self._number_rows(behaviour, BRAKING)
+        self._heading(behaviour, "Sounds")
+        self._check_row(behaviour, "sounds", "Play sounds", self._set_sounds,
+                        "Short tones when it turns on, off, pauses or changes the speed.")
+
+        self._heading(overlay, "Display over the game")
         self._check_row(overlay, "overlay", "Show overlay", self._show_overlay)
-        self._check_row(overlay, "overlay_locked", "Lock position (mouse clicks go to the game)")
-        self._check_row(overlay, "overlay_only_in_game", "Show only while a game is in front")
-        for name, spec in OVERLAY.items():
-            self._number_row(overlay, name, spec)
-        ttk.Label(overlay, foreground="#666666", wraplength=440, text=(
-            "Drag the overlay with the mouse to move it. The mouse wheel over it changes the "
-            "size. When the position is locked, hold Ctrl+Shift to do this. Run the game in "
-            "borderless window mode, or the overlay stays behind it.")).grid(columnspan=3, sticky="w", pady=(8, 0))
+        self._check_row(overlay, "overlay_locked", "Lock position",
+                        text="Mouse clicks go to the game. Hold Ctrl+Shift to move it.")
+        self._check_row(overlay, "overlay_only_in_game", "Only while a game is in front",
+                        text="Works when the position is locked.")
+        self._number_rows(overlay, OVERLAY)
         ttk.Button(overlay, text="Reset position", command=self._reset_overlay).grid(
-            columnspan=3, sticky="w", pady=(8, 0))
+            columnspan=5, sticky="w", pady=(8, 4))
+        self._help(overlay, "Drag the overlay with the mouse to move it. Run the game in "
+                            "borderless window mode, or the overlay stays behind it.")
+
+        self._heading(advanced, "Fine tuning")
+        self._number_rows(advanced, {k: v for k, v in TUNING.items() if k != "brake_kp"})
+        with self._brake_rows(advanced):
+            self._number_rows(advanced, {"brake_kp": TUNING["brake_kp"]})
+        self.reset = ttk.Button(advanced, text=RESET, width=26, command=self._reset_tuning)
+        self.reset.grid(columnspan=2, sticky="w", pady=(4, 2))
+        self._help(advanced, "Only the values above. Buttons, pedals and keys stay.",
+                   self.reset.grid_info()["row"])
+        self._heading(advanced, "Keys")
         self._choice_row(advanced, "output")
-        for key, (_, text) in KEYS.items():
-            self._learn_row(advanced, key, text)
-        for name, spec in TUNING.items():
-            self._number_row(advanced, name, spec)
-        self._check_row(advanced, "write_log", "Write cruise_log.csv for tuning")
+        self._learn_row(advanced, "throttle_key", KEYS["throttle_key"][1])
+        with self._brake_rows(advanced):
+            self._learn_row(advanced, "brake_key", KEYS["brake_key"][1])
         row = ttk.Frame(advanced)
-        row.grid(columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Button(row, text="Press throttle in 5 s",
-                   command=lambda: self._push("throttle_key")).pack(side="left")
-        ttk.Button(row, text="Press brake in 5 s",
-                   command=lambda: self._push("brake_key")).pack(side="left", padx=(6, 0))
+        row.grid(columnspan=5, sticky="w", pady=(4, 2))
+        ttk.Label(row, text="Press it for the game in 5 s:").pack(side="left")
+        for key, text in (("throttle_key", "Throttle"), ("brake_key", "Brake")):
+            button = ttk.Button(row, text=text, command=lambda key=key: self._push(key))
+            button.pack(side="left", padx=(6, 0))
+        ttk.Label(row, text="Use this to bind the key in the settings of the game.",
+                  foreground=GREY).pack(side="left", padx=(12, 0))
+        self._heading(advanced, "Troubleshooting")
+        self._check_row(advanced, "write_log", "Write cruise_log.csv",
+                        text="Saves driving data next to the app while it is on.")
+        row = ttk.Frame(advanced)
+        row.grid(columnspan=5, sticky="w", pady=(4, 2))
         ttk.Button(row, text="Find devices again",
-                   command=lambda: self.engine.ask("rescan")).pack(side="left", padx=6)
-        ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left")
-        self.sound_note = ttk.Label(advanced, foreground="#666666")
-        self.sound_note.grid(columnspan=3, sticky="w", pady=(8, 0))
+                   command=lambda: self.engine.ask("rescan")).pack(side="left")
+        ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left", padx=6)
+        self.sound_note = self._help(advanced, "")
 
         self._show_brake_rows()
         self._show_names()
@@ -130,27 +159,43 @@ class App:
         for widget in self.brake_rows:
             widget.grid() if self.cfg["braking"] else widget.grid_remove()
 
+    # Columns of a tab: name, setting, help, and two for buttons.
+
+    def _heading(self, tab, text):
+        self.ttk.Label(tab, text=text, font=("Segoe UI", 10, "bold")).grid(
+            columnspan=5, sticky="w", pady=(8, 2))
+
+    def _help(self, tab, text, row=None):
+        """A grey text, next to a setting or in its own row."""
+        label = self.ttk.Label(tab, text=text, foreground=GREY, wraplength=self.wide)
+        if row is None:
+            label.grid(columnspan=5, sticky="w", pady=(4, 0))
+        else:
+            label.grid(row=row, column=2, columnspan=3, sticky="w", padx=(12, 0))
+        return label
+
     def _row(self, tab, text):
         row = tab.grid_size()[1]
-        self.ttk.Label(tab, text=text).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 12))
+        self.ttk.Label(tab, text=text).grid(row=row, column=0, sticky="w", pady=2, padx=(0, 12))
         return row
 
     def _learn_row(self, tab, name, text):
         row = self._row(tab, text)
         self.labels[name] = self.ttk.Label(tab, width=30)
-        self.labels[name].grid(row=row, column=1, sticky="w")
+        self.labels[name].grid(row=row, column=1, columnspan=2, sticky="w")
         self.ttk.Button(tab, text="Change", command=lambda: self._learn(name)).grid(
-            row=row, column=2, sticky="e")
+            row=row, column=3, sticky="e")
         if name in PEDALS:
             self.ttk.Button(tab, text="Clear", command=lambda: self._clear(name)).grid(
-                row=row, column=3, sticky="e", padx=(6, 0))
+                row=row, column=4, sticky="e", padx=(6, 0))
 
     def _choice_row(self, tab, name):
-        text, options = CHOICES[name]
+        text, options, help_text = CHOICES[name]
         row = self._row(tab, text)
-        box = self.ttk.Combobox(tab, state="readonly", values=list(options.values()), width=36)
+        box = self.ttk.Combobox(tab, state="readonly", values=list(options.values()), width=24)
         box.set(options[self.cfg[name]])
-        box.grid(row=row, column=1, columnspan=2, sticky="w")
+        box.grid(row=row, column=1, sticky="w")
+        self._help(tab, help_text, row)
 
         def changed(_event):
             self._set(name, list(options)[box.current()])
@@ -159,36 +204,66 @@ class App:
             box.selection_clear()
         box.bind("<<ComboboxSelected>>", changed)
 
+    def _show_number(self, name):
+        spec = NUMBERS[name]
+        self.boxes[name].set(f"{self.cfg[name] * spec.scale:g}")
+
+    def _number_rows(self, tab, specs):
+        for name, spec in specs.items():
+            self._number_row(tab, name, spec)
+
     def _number_row(self, tab, name, spec):
-        text, low, high, step = spec
-        row = self._row(tab, text)
-        box = self.boxes[name] = self.ttk.Spinbox(tab, from_=low, to=high, increment=step, width=8)
-        box.set(f"{self.cfg[name]:g}")
-        box.grid(row=row, column=1, sticky="w")
+        row = self._row(tab, spec.text)
+        frame = self.ttk.Frame(tab)
+        frame.grid(row=row, column=1, sticky="w")
+        box = self.boxes[name] = self.ttk.Spinbox(
+            frame, from_=spec.low, to=spec.high, increment=spec.step, width=7)
+        box.pack(side="left")
+        self.ttk.Label(frame, text=spec.unit).pack(side="left", padx=(6, 0))
+        self._help(tab, spec.help, row)
+        self._show_number(name)
 
         def changed(_event=None):
+            old = self.cfg[name]
             try:
-                value = float(box.get().replace(",", "."))
+                shown = float(box.get().replace(",", "."))
             except ValueError:
-                value = self.cfg[name]
-            if not low <= value <= high:        # also catches "nan"
-                value = min(high, max(low, value)) if value == value else self.cfg[name]
-            box.set(f"{value:g}")
-            if value != self.cfg[name]:
-                self._set(name, value)
-                if name == "pulse_period_s":
-                    self.engine.ask("pulse")
+                shown = float("nan")
+            if shown == shown and f"{shown:g}" != f"{old * spec.scale:g}":
+                value = min(spec.high, max(spec.low, shown)) / spec.scale
+                if value != old:
+                    self._set(name, value)
+                    if name == "pulse_period_s":
+                        self.engine.ask("pulse")
+            self._show_number(name)
         box.configure(command=changed)
         box.bind("<Return>", changed)
         box.bind("<FocusOut>", changed)
         box.bind("<MouseWheel>", lambda _: "break")
 
-    def _check_row(self, tab, name, text, changed=None):
+    def _check_row(self, tab, name, title, changed=None, text=""):
         value = self.checks[name] = self.tk.BooleanVar(value=self.cfg[name])
         changed = changed or (lambda on: self._set(name, on))
-        self.ttk.Checkbutton(tab, text=text, variable=value,
+        row = tab.grid_size()[1]
+        self.ttk.Checkbutton(tab, text=title, variable=value,
                              command=lambda: changed(value.get())).grid(
-            row=tab.grid_size()[1], column=0, columnspan=3, sticky="w", pady=4)
+            row=row, column=0, columnspan=2, sticky="w", pady=2)
+        self._help(tab, text, row)
+
+    def _reset_tuning(self):
+        """The first click asks. A message box could make a sound of Windows."""
+        question = "Sure? Click again to reset"
+        if self.reset["text"] != question:
+            self.reset.configure(text=question)
+            self.root.after(4000, lambda: self.reset.configure(text=RESET))
+            return
+        self.reset.configure(text=RESET)
+        for name in TUNING:
+            self.cfg[name] = DEFAULTS[name]
+        self._set("kp", DEFAULTS["kp"])     # saves all of them
+        for name in TUNING:
+            self._show_number(name)
+        self.engine.ask("pulse")
 
     def _set(self, name, value):
         self.cfg[name] = value
@@ -235,7 +310,7 @@ class App:
         if self.overlay and self.overlay.changed.is_set():
             self.overlay.changed.clear()
             self._set("overlay_size", self.cfg["overlay_size"])
-            self.boxes["overlay_size"].set(f"{self.cfg['overlay_size']:g}")
+            self._show_number("overlay_size")
 
     def _push(self, key):
         self.note = "Go to the game's control settings now. The key is pressed after 5 seconds."
@@ -325,21 +400,23 @@ class App:
         hint = self.engine.error or self.note
         if not hint and not self.cfg["pedal"] and not v["brake_problem"]:
             hint = "Set \"My throttle pedal\" below, so your pedal can take over."
-        lines = ["   |   ".join(parts), hint, v["brake_problem"], self.problem,
+        lines = ["   |   ".join(parts), hint, self.problem,
                  self.overlay.error if self.overlay else ""]
         if v["game"]:
             name = v["game"]["name"] + ("" if v["game"]["tested"] else " (untested)")
             lines.insert(0, f"Game: {name}" if v["seen"] else
                          f"Found data for {name}, but its window was not in front yet")
-        self.detail.configure(text="\n".join(lines).rstrip())
+        self.detail.configure(text="\n".join(filter(None, lines)))
         player = self.engine.player
         self.sound_note.configure(text=f"Last sound of this app: {player.played}\n"
                                        f"Last sound that was kept silent: {player.muted}")
-        other = self.watcher.found
-        if other:
-            self.warning.configure(text=(
+        warnings = [v["brake_problem"]] if v["brake_problem"] else []
+        if self.watcher.found:
+            warnings.append(
                 "Another cruise control is running. Close it, because it also presses the "
-                f"throttle key and makes its own sounds. ({other})"))
+                f"throttle key and makes its own sounds. ({self.watcher.found})")
+        if warnings:
+            self.warning.configure(text="\n".join(warnings))
             self.warning.pack(anchor="w", pady=(4, 0))
         else:
             self.warning.pack_forget()

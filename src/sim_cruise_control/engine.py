@@ -131,7 +131,7 @@ class Engine(threading.Thread):
 
             self.sticks.poll()
             levels = {name: self.sticks.pedal(cfg[name]) for name in PEDALS}
-            # Not connected = not pressed. Only the brake can come from the game.
+            # Not connected = not pressed. The throttle pedal never comes from the game.
             pedal = (levels["pedal"] or 0.0) if cfg["pedal"] else None
             focus = window.current()
             frame = telemetry.read(focus)

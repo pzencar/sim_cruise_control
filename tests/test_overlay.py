@@ -96,7 +96,7 @@ class PositionTest(unittest.TestCase):
             self.assertEqual(find_position(x, y, SIZE, [MAIN]), bottom_centre)
 
     def test_default_position_fits_for_every_size(self):
-        for percent in OVERLAY["overlay_size"][1:3]:
+        for percent in (OVERLAY["overlay_size"].low, OVERLAY["overlay_size"].high):
             width, height = size_at(percent / 100 * 2)
             x, y = find_position(None, None, (width, height), [MAIN])
             self.assertTrue(0 <= x <= 1920 - width and 0 <= y <= 1080 - height)

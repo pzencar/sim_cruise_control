@@ -223,6 +223,7 @@ class CheckboxTest(unittest.TestCase):
         root = tkinter.Tk()
         root.withdraw()
         window = app.App(root, config.load_config()[0], GAMES)
+        self.addCleanup(window.engine.stop)     # also when a test fails
         return window
 
     def click(self, parent):
@@ -310,14 +311,13 @@ class CheckboxTest(unittest.TestCase):
         window.close()
         return loud + (["close"] if len(self.heard) > before else [])
 
-    def choose(self, parent, text):
-        """Pick an entry in the drop-down list that has it."""
+    def choose(self, parent, text, other):
+        """Pick `text` in the drop-down list that also has the entry `other`."""
         for child in parent.winfo_children():
-            if child.winfo_class() == "TCombobox" and text in child["values"] and \
-                    str(child.grid_info().get("row")) == self.row:
+            if child.winfo_class() == "TCombobox" and other in child["values"]:
                 child.set(text)
                 child.event_generate("<<ComboboxSelected>>")
-            self.choose(child, text)
+            self.choose(child, text, other)
 
     def test_clutch_turns_it_off_and_then_the_brake_is_silent(self):
         """A driver heard the off sound at the brake, with sounds off."""
@@ -326,8 +326,7 @@ class CheckboxTest(unittest.TestCase):
             window = self.open()
             if not sounds:
                 self.click(window.root)
-            self.row = "0"
-            self.choose(window.root, "Turn cruise control off")
+            self.choose(window.root, "Turn cruise control off", "Pause, then continue")
             window.root.update()
             view, frames = [], self.world.frame
             self.heard.clear()
@@ -375,9 +374,60 @@ class CheckboxTest(unittest.TestCase):
         window = self.open()
         for on in (False, True, False):
             window._set_braking(on)
-            for label in (window.labels["brake_pedal"], window.boxes["max_brake"]):
+            for label in (window.labels["brake_pedal"], window.boxes["max_brake"].master):
                 self.assertEqual(bool(label.grid_info()), on)
             self.assertEqual(config.load_config()[0]["braking"], on)
+        window.close()
+
+    def test_numbers_are_shown_in_friendly_units(self):
+        window = self.open()
+        self.assertEqual({name: box.get() for name, box in window.boxes.items()}, {
+            "step_kmh": "5", "min_speed_kmh": "30", "max_speed_kmh": "250", "accel_kmh_s": "7",
+            "max_throttle": "80", "brake_margin_kmh": "3", "decel_kmh_s": "7", "max_brake": "30",
+            "kp": "0.06", "ki": "0.025", "brake_kp": "0.04", "pulse_period_s": "120",
+            "brake_cancel": "3", "overlay_size": "100", "overlay_panel": "0"})
+        for name, text, value, shown in (
+                ("max_throttle", "65", 0.65, "65"), ("max_throttle", "0.7", 0.2, "20"),
+                ("pulse_period_s", "90", 0.09, "90"), ("brake_cancel", "4,5", 0.045, "4.5"),
+                ("max_brake", "x", 0.3, "30"), ("kp", "nan", 0.06, "0.06"),
+                ("step_kmh", "999", 50, "50")):
+            box = window.boxes[name]
+            box.set(text)
+            box.tk.call(box["command"])
+            self.assertEqual((window.cfg[name], box.get()), (value, shown), name)
+        self.assertEqual(config.load_config(), (window.cfg, ""))
+        window.close()
+
+    def test_a_number_that_nobody_changed_is_not_rounded(self):
+        config.save_config({**config.DEFAULTS, "max_throttle": 0.123456789 + 0.5})
+        window = self.open()
+        box = window.boxes["max_throttle"]
+        box.tk.call(box["command"])
+        self.assertEqual(window.cfg["max_throttle"], 0.123456789 + 0.5)
+        window.close()
+
+    def test_reset_to_defaults_changes_only_fine_tuning(self):
+        mine = {**config.DEFAULTS, "kp": 0.1, "ki": 0.1, "brake_kp": 0.1, "pulse_period_s": 0.2,
+                "brake_cancel": 0.2, "max_throttle": 0.5, "pedal": PEDAL, "step_kmh": 10,
+                "throttle_scancode": 0x20, "buttons": {**DEFAULTS["buttons"], "toggle": None}}
+        config.save_config(mine)
+        window = self.open()
+        window.reset.invoke()
+        self.assertIn("Click again", window.reset["text"])
+        self.assertEqual(config.load_config()[0], mine)
+        window.reset.invoke()
+        self.assertEqual(config.load_config()[0],
+                         {**mine, **{name: DEFAULTS[name] for name in config.TUNING}})
+        self.assertEqual(window.boxes["pulse_period_s"].get(), "120")
+        window.close()
+
+    def test_missing_brake_pedal_is_shown_in_the_window(self):
+        window = self.open()
+        window.engine.stop()
+        window.engine.view = {**window.engine.view, "brake_problem": "Set it."}
+        window._refresh()
+        self.assertEqual((window.warning["text"], window.warning.winfo_manager()),
+                         ("Set it.", "pack"))
         window.close()
 
     def test_throttle_and_brake_need_different_keys(self):

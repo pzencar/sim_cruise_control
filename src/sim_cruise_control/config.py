@@ -4,6 +4,7 @@ import math
 import re
 import shutil
 import sys
+from collections import namedtuple
 from pathlib import Path
 
 from .devices import Sticks
@@ -67,43 +68,70 @@ KEYS = {        # name while learning: (setting, text)
     "brake_key": ("brake_scancode", "Brake key in the game"),
 }
 
-CHOICES = {
+CHOICES = {     # name: (text, options, help)
     "clutch_action": ("When I press the clutch", {
-        "pause": "Pause, then continue", "cancel": "Turn cruise control off"}),
+        "pause": "Pause, then continue", "cancel": "Turn cruise control off"},
+        "Neutral always pauses it, so you can change gear."),
     "pedal_action": ("When I press the throttle", {
-        "override": "Speed up, then continue", "cancel": "Turn cruise control off"}),
-    "output": ("Send throttle with", {"keyboard": "Keyboard key", "vjoy": "vJoy pedal"}),
+        "override": "Speed up, then continue", "cancel": "Turn cruise control off"},
+        "Needs \"My throttle pedal\" in the Controls tab."),
+    "output": ("Send throttle with", {"keyboard": "Keyboard key", "vjoy": "vJoy pedal"},
+               "Keep the keyboard key, unless your game ignores it while you use pedals."),
 }
 
-NUMBERS = {     # name: (text, lowest, highest, step)
-    "step_kmh": ("Speed step (km/h)", 1, 50, 1),
-    "min_speed_kmh": ("Lowest speed (km/h)", 10, 100, 5),
-    "max_speed_kmh": ("Highest speed (km/h)", 50, 400, 10),
-    "accel_kmh_s": ("Acceleration (km/h per second)", 1, 30, 1),
-    "max_throttle": ("Most throttle it may use (0 to 1)", 0.2, 1, 0.05),
+# `low`, `high` and `step` are in the unit that the window shows. The saved value is the shown
+# value divided by `scale`.
+Number = namedtuple("Number", "text low high step unit help scale", defaults=(1,))
+
+SPEED = {
+    "step_kmh": Number("Speed step", 1, 50, 1, "km/h",
+                       "Faster and Slower go to the next multiple of this."),
+    "min_speed_kmh": Number("Lowest speed", 10, 100, 5, "km/h",
+                            "It does not start below this, and turns off 8 km/h below it."),
+    "max_speed_kmh": Number("Highest speed", 50, 400, 10, "km/h",
+                            "You cannot set a higher speed than this."),
+    "accel_kmh_s": Number("Speeding up", 1, 30, 1, "km/h per second",
+                          "How quickly it goes to a higher speed. Lower is gentler."),
+}
+
+THROTTLE = {
+    "max_throttle": Number("Most throttle it may use", 20, 100, 5, "%",
+                           "Lower is gentler, but the car may get slower uphill.", 100),
 }
 
 BRAKING = {
-    "brake_margin_kmh": ("Start braking above target by (km/h)", 3, 20, 1),
-    "decel_kmh_s": ("Slowing down (km/h per second)", 2, 20, 1),
-    "max_brake": ("Most brake it may use (0 to 1)", 0.05, 0.6, 0.05),
+    "brake_margin_kmh": Number("Start braking above target by", 3, 20, 1, "km/h",
+                               "Below this, the car only rolls. Higher brakes later."),
+    "decel_kmh_s": Number("Slowing down", 2, 20, 1, "km/h per second",
+                          "How quickly it goes to a lower speed. Higher brakes harder."),
+    "max_brake": Number("Most brake it may use", 5, 60, 5, "%",
+                        "Higher can hold steeper hills, but wheels may lock without ABS.", 100),
 }
 
 TUNING = {
-    "kp": ("Reaction strength", 0.01, 0.3, 0.01),
-    "ki": ("Slow correction", 0.0, 0.2, 0.005),
-    "brake_kp": ("Brake strength", 0.01, 0.2, 0.01),
-    "pulse_period_s": ("Key pulse length (seconds)", 0.04, 0.4, 0.01),
-    "brake_cancel": ("Brake that turns it off (0 to 1)", 0.01, 0.5, 0.01),
+    "kp": Number("Reaction strength", 0.01, 0.3, 0.01, "",
+                 "Higher holds the speed more tightly, but the throttle moves more."),
+    "ki": Number("Slow correction", 0, 0.2, 0.005, "",
+                 "Helps to hold the speed on hills. Too high makes the speed swing."),
+    "brake_kp": Number("Brake strength", 0.01, 0.2, 0.01, "",
+                       "Higher brakes harder when the car is too fast. Too high feels jerky."),
+    "pulse_period_s": Number("Key pulse length", 40, 400, 10, "ms",
+                             "One press and release. Shorter is smoother, but a game may miss it.",
+                             1000),
+    "brake_cancel": Number("Brake that turns it off", 1, 50, 1, "%",
+                           "How far you press the brake. Make it higher for a noisy pedal.", 100),
 }
 
 OVERLAY = {
-    "overlay_size": ("Size (percent)", 50, 250, 10),
-    "overlay_panel": ("Dark background (percent)", 0, 100, 10),
+    "overlay_size": Number("Size", 50, 250, 10, "%",
+                           "The mouse wheel over the overlay does the same."),
+    "overlay_panel": Number("Dark background", 0, 100, 10, "%",
+                            "0 is fully transparent, 100 is solid."),
 }
 
 LIMITS = {      # also for cruise_config.json, which people edit by hand
-    **{name: spec[1:3] for name, spec in {**NUMBERS, **BRAKING, **TUNING, **OVERLAY}.items()},
+    **{name: (spec.low / spec.scale, spec.high / spec.scale) for name, spec in
+       {**SPEED, **THROTTLE, **BRAKING, **TUNING, **OVERLAY}.items()},
     "vjoy_device": (1, 16), "handbrake_cancel": (0.01, 1),
     "clutch_released": (0.5, 0.99), "pause_limit_s": (0.5, 20),
 }
