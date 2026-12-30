@@ -66,13 +66,23 @@ class ConfigTest(unittest.TestCase):
 
     def test_braking_settings(self):
         good = {"braking": True, "brake_margin_kmh": 5, "decel_kmh_s": 10, "max_brake": 0.6,
-                "brake_kp": 0.1, "brake_scancode": 0xE050}
+                "brake_kp": 0.1, "brake_ki": 0.05, "brake_pulse_s": 0.2,
+                "brake_scancode": 0xE050}
         self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
         cfg, problem = self.config({"braking": 1, "max_brake": 1, "brake_scancode": 0})
         self.assertEqual(cfg, {**DEFAULTS, "max_brake": 0.6})
         for name in ("braking", "max_brake", "brake_scancode"):
             self.assertIn(name, problem)
         self.assertFalse(DEFAULTS["braking"])
+
+    def test_throttle_values_of_1_2_0_are_not_used_for_the_brake(self):
+        cfg, problem = self.config({"ki": 0.1, "pulse_period_s": 0.3, "brake_kp": 0.1})
+        self.assertEqual((cfg, problem), ({**DEFAULTS, "ki": 0.1, "pulse_period_s": 0.3,
+                                           "brake_kp": 0.1}, ""))
+        self.assertEqual((cfg["brake_ki"], cfg["brake_pulse_s"]), (0.02, 0.12))
+        cfg, problem = self.config({"brake_ki": 5, "brake_pulse_s": 0})
+        self.assertEqual((cfg["brake_ki"], cfg["brake_pulse_s"]), (0.1, 0.04))
+        self.assertIn("brake_ki, brake_pulse_s", problem)
 
     def test_one_key_is_never_used_for_both(self):
         cfg, problem = self.config({"throttle_scancode": 0x1F})     # from an older version

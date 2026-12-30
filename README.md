@@ -39,7 +39,7 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.2.0.zip` from the **Releases** page of this project on GitHub.
+1. Download `Sim-Cruise-Control-1.2.1.zip` from the **Releases** page of this project on GitHub.
 2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
    inside the zip, and do not use `Program Files`, or it cannot save your settings.
 3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
@@ -57,7 +57,7 @@ yourself if you trust it. You can:
   check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
 
   ```powershell
-  gh attestation verify .\Sim-Cruise-Control-1.2.0.zip --repo OWNER/REPOSITORY
+  gh attestation verify .\Sim-Cruise-Control-1.2.1.zip --repo OWNER/REPOSITORY
   ```
 
   This shows which source code and which build made the file. It does not check if the code is good.
@@ -65,7 +65,7 @@ yourself if you trust it. You can:
   same page. Capital and small letters do not matter:
 
   ```powershell
-  Get-FileHash .\Sim-Cruise-Control-1.2.0.zip -Algorithm SHA256
+  Get-FileHash .\Sim-Cruise-Control-1.2.1.zip -Algorithm SHA256
   ```
 
 - **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
@@ -236,12 +236,15 @@ else, such as the clutch and the handbrake, comes from the game.
 | --- | --- |
 | Show overlay | The same as **Detach display** |
 | Lock position | Mouse clicks go to the game. Hold `Ctrl` + `Shift` to move it |
-| Show only while a game is in front | Hides it when you use other programs |
+| Only while a game is in front | Hides it when you use other programs |
 | Size | 50 to 250 percent |
 | Dark background | 0 is fully transparent, 100 is solid |
 | Reset position | Puts it at the bottom centre of the main monitor |
 
 **Advanced**
+
+The throttle and the brake have separate fine tuning. The brake values are visible only with **Slow
+down with the brakes**.
 
 | Setting | Meaning |
 | --- | --- |
@@ -250,10 +253,12 @@ else, such as the clutch and the handbrake, comes from the game.
 | Press it for the game in 5 s | Holds the key for 1.5 seconds, to bind it in the game |
 | Reaction strength | Higher holds the speed more tightly, but the throttle moves more |
 | Slow correction | Helps to hold the speed on hills. Too high makes the speed swing |
-| Brake strength | Higher brakes harder when the car is too fast. Too high feels jerky |
-| Key pulse length | One press and release. Shorter is smoother, but a game may miss very short presses |
+| Key pulse length | One press and release of the throttle key. Shorter is smoother, but a game may miss very short presses |
 | Brake that turns it off | How far you press the brake. Make it higher for a noisy pedal |
-| Reset to defaults | Only for the values under **Fine tuning**. Click it twice |
+| Brakes: Brake strength | Higher brakes harder when the car is too fast. Too high feels jerky |
+| Brakes: Slow correction | Helps to hold the speed downhill. Too high makes the speed swing |
+| Brakes: Key pulse length | The same as above, but for the brake key |
+| Reset to defaults | Only for the values under **Fine tuning** and **Fine tuning: brakes**. Click it twice |
 | Write cruise_log.csv | Saves driving data next to the app while cruise control is on |
 | Find devices again | Use it after you connect a USB device |
 
@@ -371,7 +376,7 @@ versions from `tools/requirements-build.txt`, runs the tests, and makes
 `dist\Sim Cruise Control.exe`. This is one file for your own use, and it keeps its settings in `dist`.
 
 `build.bat --folder` makes the release instead, with the app as a normal folder in a zip:
-`release\1.2.0\Sim-Cruise-Control-1.2.0.zip` and `release\1.2.0\SHA256SUMS.txt`.
+`release\1.2.1\Sim-Cruise-Control-1.2.1.zip` and `release\1.2.1\SHA256SUMS.txt`.
 
 GitHub runs `build.bat --folder` for every push and pull request (`.github/workflows/build.yml`).
 Your zip will not have the same SHA256 as the download, for example because of the file times.
@@ -382,7 +387,7 @@ For the maintainer:
 
 1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
 2. Commit everything to `master` and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.2.0` and `git push origin v1.2.0`.
+3. Push a tag with the same version, for example `git tag v1.2.1` and `git push origin v1.2.1`.
 4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
    only when the repository is public, so make it public before you push the tag.
 5. Download the zip from the draft, test it in the game, and then publish the draft.

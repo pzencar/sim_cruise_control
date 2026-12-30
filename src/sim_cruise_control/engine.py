@@ -91,7 +91,7 @@ class Engine(threading.Thread):
         try:
             self.out = (VJoyThrottle(cfg, self.sticks) if cfg["output"] == "vjoy" else
                         PulsedKey(cfg["throttle_scancode"], cfg["pulse_period_s"]))
-            self.brake_out = PulsedKey(cfg["brake_scancode"], cfg["pulse_period_s"])
+            self.brake_out = PulsedKey(cfg["brake_scancode"], cfg["brake_pulse_s"])
         except (RuntimeError, OSError) as problem:
             self.error = str(problem)
 

@@ -31,6 +31,35 @@ class LoopTest(SimulationTest):
         first = min(now for now, key in sim.brakes if key)
         self.assertGreater(first - last, 0.149)
 
+    def test_throttle_and_brake_have_separate_settings(self):
+        """Other values for one of them never change the key of the other one."""
+        throttle = {"kp": 0.1, "ki": 0.1, "pulse_period_s": 0.3, "max_throttle": 0.5}
+        brake = {"brake_kp": 0.1, "brake_ki": 0.1, "brake_pulse_s": 0.3, "max_brake": 0.5}
+
+        def keys(speed, **settings):
+            sim = self.brake_with((3, {"speed": speed}), **settings)
+            return ([key for _, key, _ in sim.rows], [key for _, key in sim.brakes])
+        normal = keys(98.0)
+        self.assertTrue(any(normal[0][600:]) and any(normal[1]))
+        other = keys(98.0, **brake)
+        self.assertEqual(other[0], normal[0])
+        self.assertNotEqual(other[1], normal[1])
+        other = keys(98.0, **throttle)
+        self.assertNotEqual(other[0], normal[0])
+        self.assertEqual(other[1], normal[1])
+
+    def test_pulse_length_of_each_key(self):
+        for name, first, second in (("pulse_period_s", 0.3, 0.12), ("brake_pulse_s", 0.12, 0.3)):
+            sim = self.brake_with((1.5, {"speed": 98.0}), (4, {"speed": 106.0}), seconds=8,
+                                  **{name: 0.3})
+            for rows, start, wanted in (([(t, key) for t, key, _ in sim.rows], 2, first),
+                                        (sim.brakes, 5, second)):
+                rows = [row for row in rows if start < row[0] < start + 1.9]
+                presses = [now for (now, key), (_, before) in zip(rows[1:], rows) if key > before]
+                self.assertGreater(len(presses), 3)
+                for a, b in zip(presses, presses[1:]):
+                    self.assertAlmostEqual(b - a, wanted, delta=0.011)
+
     def test_never_without_the_option(self):
         self.brake_with(braking=False)
         self.no_brake(0)
@@ -168,7 +197,7 @@ class CarTest(unittest.TestCase):
         mass, power, brakes = CARS[car]
         cruise = Cruise({**DEFAULTS, "braking": True})
         cruise.engage(Frame(100, gas=0.3, pedal=0.0))
-        keys = [Pulser(DEFAULTS["pulse_period_s"]) for _ in range(2)]
+        keys = [Pulser(DEFAULTS[name]) for name in ("pulse_period_s", "brake_pulse_s")]
         v, felt, speeds, changes, last = 100 / 3.6, [0.3, 0.0], [], 0, None
         for i in range(int(seconds / DT)):
             if change and i == int(10 / DT):

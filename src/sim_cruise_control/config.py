@@ -21,7 +21,8 @@ DEFAULTS = {
     "output": "keyboard",        # "keyboard" or "vjoy"
     "throttle_scancode": 0x11,   # W. Extended keys have 0xE000 added
     "brake_scancode": 0x1F,      # S
-    "pulse_period_s": 0.12,      # keyboard mode: length of one on/off cycle
+    "pulse_period_s": 0.12,      # throttle key: length of one on/off cycle
+    "brake_pulse_s": 0.12,       # the same for the brake key
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
     "brake_pedal": None,         # the same for the brake, used only with "braking"
@@ -55,6 +56,7 @@ DEFAULTS = {
     "decel_kmh_s": 7.0,          # how fast it slows down to a new target
     "max_brake": 0.3,
     "brake_kp": 0.04,            # brake per km/h of error
+    "brake_ki": 0.02,            # brake per km/h of error, per second
     "brake_cancel": 0.03,
     "handbrake_cancel": 0.10,
     "clutch_released": 0.90,     # 1.0 = pedal up
@@ -113,13 +115,20 @@ TUNING = {
                  "Higher holds the speed more tightly, but the throttle moves more."),
     "ki": Number("Slow correction", 0, 0.2, 0.005, "",
                  "Helps to hold the speed on hills. Too high makes the speed swing."),
-    "brake_kp": Number("Brake strength", 0.01, 0.2, 0.01, "",
-                       "Higher brakes harder when the car is too fast. Too high feels jerky."),
     "pulse_period_s": Number("Key pulse length", 40, 400, 10, "ms",
                              "One press and release. Shorter is smoother, but a game may miss it.",
                              1000),
     "brake_cancel": Number("Brake that turns it off", 1, 50, 1, "%",
                            "How far you press the brake. Make it higher for a noisy pedal.", 100),
+}
+
+BRAKE_TUNING = {
+    "brake_kp": Number("Brake strength", 0.01, 0.2, 0.01, "",
+                       "Higher brakes harder when the car is too fast. Too high feels jerky."),
+    "brake_ki": Number("Slow correction", 0, 0.1, 0.005, "",
+                       "Helps to hold the speed downhill. Too high makes the speed swing."),
+    "brake_pulse_s": Number("Key pulse length", 40, 400, 10, "ms",
+                            "The same as above, but for the brake key.", 1000),
 }
 
 OVERLAY = {
@@ -131,7 +140,8 @@ OVERLAY = {
 
 LIMITS = {      # also for cruise_config.json, which people edit by hand
     **{name: (spec.low / spec.scale, spec.high / spec.scale) for name, spec in
-       {**SPEED, **THROTTLE, **BRAKING, **TUNING, **OVERLAY}.items()},
+       {**SPEED, **THROTTLE, **BRAKING, **TUNING, **BRAKE_TUNING,
+        **OVERLAY}.items()},
     "vjoy_device": (1, 16), "handbrake_cancel": (0.01, 1),
     "clutch_released": (0.5, 0.99), "pause_limit_s": (0.5, 20),
 }

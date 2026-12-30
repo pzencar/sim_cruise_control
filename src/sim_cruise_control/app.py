@@ -4,8 +4,8 @@ import sys
 from contextlib import contextmanager
 
 from . import APP_NAME, __version__
-from .config import (BRAKING, CHOICES, DEFAULTS, KEYS, OVERLAY, PEDALS, SPEED, THROTTLE, TUNING,
-                     load_config, same_axis, save_config)
+from .config import (BRAKE_TUNING, BRAKING, CHOICES, DEFAULTS, KEYS, OVERLAY, PEDALS, SPEED,
+                     THROTTLE, TUNING, load_config, same_axis, save_config)
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
@@ -24,7 +24,7 @@ Do you accept this?"""
 
 GREY = "#666666"
 RESET = "Reset to defaults"
-NUMBERS = {**SPEED, **THROTTLE, **BRAKING, **TUNING, **OVERLAY}
+NUMBERS = {**SPEED, **THROTTLE, **BRAKING, **TUNING, **BRAKE_TUNING, **OVERLAY}
 
 BUTTON_TEXT = {"toggle": "On at current speed / off", "faster": "Faster",
                "slower": "Slower", "resume": "Resume last speed"}
@@ -111,12 +111,13 @@ class App:
                             "borderless window mode, or the overlay stays behind it.")
 
         self._heading(advanced, "Fine tuning")
-        self._number_rows(advanced, {k: v for k, v in TUNING.items() if k != "brake_kp"})
+        self._number_rows(advanced, TUNING)
         with self._brake_rows(advanced):
-            self._number_rows(advanced, {"brake_kp": TUNING["brake_kp"]})
+            self._heading(advanced, "Fine tuning: brakes")
+            self._number_rows(advanced, BRAKE_TUNING)
         self.reset = ttk.Button(advanced, text=RESET, width=26, command=self._reset_tuning)
         self.reset.grid(columnspan=2, sticky="w", pady=(4, 2))
-        self._help(advanced, "Only the values above. Buttons, pedals and keys stay.",
+        self._help(advanced, "Only the fine tuning values. Buttons, pedals and keys stay.",
                    self.reset.grid_info()["row"])
         self._heading(advanced, "Keys")
         self._choice_row(advanced, "output")
@@ -139,7 +140,8 @@ class App:
         ttk.Button(row, text="Find devices again",
                    command=lambda: self.engine.ask("rescan")).pack(side="left")
         ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left", padx=6)
-        self.sound_note = self._help(advanced, "")
+        self.sound_note = ttk.Label(row, foreground=GREY)
+        self.sound_note.pack(side="left", padx=(6, 0))
 
         self._show_brake_rows()
         self._show_names()
@@ -233,7 +235,7 @@ class App:
                 value = min(spec.high, max(spec.low, shown)) / spec.scale
                 if value != old:
                     self._set(name, value)
-                    if name == "pulse_period_s":
+                    if name in ("pulse_period_s", "brake_pulse_s"):
                         self.engine.ask("pulse")
             self._show_number(name)
         box.configure(command=changed)
@@ -258,10 +260,11 @@ class App:
             self.root.after(4000, lambda: self.reset.configure(text=RESET))
             return
         self.reset.configure(text=RESET)
-        for name in TUNING:
+        names = [*TUNING, *BRAKE_TUNING]
+        for name in names:
             self.cfg[name] = DEFAULTS[name]
         self._set("kp", DEFAULTS["kp"])     # saves all of them
-        for name in TUNING:
+        for name in names:
             self._show_number(name)
         self.engine.ask("pulse")
 

@@ -374,7 +374,8 @@ class CheckboxTest(unittest.TestCase):
         window = self.open()
         for on in (False, True, False):
             window._set_braking(on)
-            for label in (window.labels["brake_pedal"], window.boxes["max_brake"].master):
+            for label in (window.labels["brake_pedal"], window.boxes["max_brake"].master,
+                          window.boxes["brake_ki"].master, window.boxes["brake_pulse_s"].master):
                 self.assertEqual(bool(label.grid_info()), on)
             self.assertEqual(config.load_config()[0]["braking"], on)
         window.close()
@@ -384,11 +385,13 @@ class CheckboxTest(unittest.TestCase):
         self.assertEqual({name: box.get() for name, box in window.boxes.items()}, {
             "step_kmh": "5", "min_speed_kmh": "30", "max_speed_kmh": "250", "accel_kmh_s": "7",
             "max_throttle": "80", "brake_margin_kmh": "3", "decel_kmh_s": "7", "max_brake": "30",
-            "kp": "0.06", "ki": "0.025", "brake_kp": "0.04", "pulse_period_s": "120",
+            "kp": "0.06", "ki": "0.025", "pulse_period_s": "120",
+            "brake_kp": "0.04", "brake_ki": "0.02", "brake_pulse_s": "120",
             "brake_cancel": "3", "overlay_size": "100", "overlay_panel": "0"})
         for name, text, value, shown in (
                 ("max_throttle", "65", 0.65, "65"), ("max_throttle", "0.7", 0.2, "20"),
-                ("pulse_period_s", "90", 0.09, "90"), ("brake_cancel", "4,5", 0.045, "4.5"),
+                ("pulse_period_s", "90", 0.09, "90"),
+                ("brake_pulse_s", "80", 0.08, "80"), ("brake_ki", "0.03", 0.03, "0.03"), ("brake_cancel", "4,5", 0.045, "4.5"),
                 ("max_brake", "x", 0.3, "30"), ("kp", "nan", 0.06, "0.06"),
                 ("step_kmh", "999", 50, "50")):
             box = window.boxes[name]
@@ -407,7 +410,8 @@ class CheckboxTest(unittest.TestCase):
         window.close()
 
     def test_reset_to_defaults_changes_only_fine_tuning(self):
-        mine = {**config.DEFAULTS, "kp": 0.1, "ki": 0.1, "brake_kp": 0.1, "pulse_period_s": 0.2,
+        mine = {**config.DEFAULTS, "kp": 0.1, "ki": 0.1, "pulse_period_s": 0.2,
+                "brake_kp": 0.1, "brake_ki": 0.1, "brake_pulse_s": 0.2,
                 "brake_cancel": 0.2, "max_throttle": 0.5, "pedal": PEDAL, "step_kmh": 10,
                 "throttle_scancode": 0x20, "buttons": {**DEFAULTS["buttons"], "toggle": None}}
         config.save_config(mine)
@@ -417,7 +421,8 @@ class CheckboxTest(unittest.TestCase):
         self.assertEqual(config.load_config()[0], mine)
         window.reset.invoke()
         self.assertEqual(config.load_config()[0],
-                         {**mine, **{name: DEFAULTS[name] for name in config.TUNING}})
+                         {**mine, **{name: DEFAULTS[name] for name in
+                                    (*config.TUNING, *config.BRAKE_TUNING)}})
         self.assertEqual(window.boxes["pulse_period_s"].get(), "120")
         window.close()
 

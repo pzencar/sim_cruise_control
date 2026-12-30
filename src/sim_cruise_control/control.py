@@ -27,7 +27,6 @@ class Cruise:
     PEDAL_CANCEL = 0.08
     READY_S = 0.35      # after waiting, everything must be fine for this long
     GAP_S = 0.15        # between the throttle and the brake
-    BRAKE_KI = 0.02     # brake per km/h that it is too fast, per second
     CRASH_KMH = 13      # lost within 0.35 s
 
     def __init__(self, cfg):
@@ -180,7 +179,7 @@ class Cruise:
             return True
         error = above - margin / 3
         most = c["max_brake"]
-        self.brake_integral += self.BRAKE_KI * error * dt
+        self.brake_integral += c["brake_ki"] * error * dt
         self.brake_integral = max(0.0, min(most, self.brake_integral))
         self.brake = max(0.0, min(most, c["brake_kp"] * error + self.brake_integral))
         return True
