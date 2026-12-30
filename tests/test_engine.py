@@ -153,9 +153,9 @@ class EngineTest(unittest.TestCase):
         second.start()      # the first one has ended
         self.addCleanup(second.stop)
 
-    def test_key_is_never_sent_for_the_pedal_without_mirror(self):
+    def test_key_is_never_sent_for_the_pedal(self):
         for settings in ({"pedal_action": "override"},
-                         {"pedal_action": "mirror", "output": "vjoy"}):
+                         {"pedal_action": "override", "output": "vjoy"}):
             self.start(**settings)
             self.world.frame["pedal"] = 0.0
             self.switch_on()
@@ -166,46 +166,17 @@ class EngineTest(unittest.TestCase):
             self.assertEqual(self.world.output.level, 0)
             self.engine.stop()
 
-    def test_mirror_stops_at_once(self):
-        self.start(pedal_action="mirror")
-        for change in ("button", "brake", "focus", "game", "live"):
-            with self.subTest(change):
-                good = {"speed": 100.0, "gas": 0.3, "pedal": 0.0}
-                self.world.frame = dict(good)
-                self.switch_on()
-                self.world.frame["pedal"] = 1.0
-                self.wait(lambda: self.world.output.level == 1 and self.world.output.down)
-                self.assertTrue(self.engine.view["driver"])
-                if change == "button":
-                    self.world.presses = ["toggle"]
-                elif change in ("focus", "game"):
-                    setattr(self.world, change, False)
-                else:
-                    self.world.frame.update({"brake": 0.5} if change == "brake"
-                                            else {"live": False})
-                self.wait(lambda: not self.world.output.down, 0.2)
-                self.wait(self.off)
-                self.world.focus = self.world.game = True
-                time.sleep(0.05)
-                self.assertEqual(self.world.output.level, 0)    # the pedal is still down
-        self.world.frame = dict(good)
-        self.switch_on()
-        self.world.frame["pedal"] = 1.0
-        self.wait(lambda: self.world.output.down and self.world.output.level == 1)
-        self.engine.stop()
-        self.assertFalse(self.world.output.down)
-
-    def test_log_has_the_level_that_was_sent(self):
+    def test_log(self):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(engine, "LOG_FILE", Path(folder) / "log.csv"):
-            self.start(write_log=True, pedal_action="mirror")
+            self.start(write_log=True)
             self.switch_on()
             self.world.frame["pedal"] = 0.6
             time.sleep(0.4)
             self.engine.stop()
             with open(Path(folder) / "log.csv", encoding="utf-8") as file:
                 last = list(csv.DictReader(file))[-1]
-        self.assertEqual((last["throttle"], last["level_sent"], last["driver"]),
+        self.assertEqual((last["throttle"], last["pedal"], last["driver"]),
                          ("0.000", "0.600", "1"))
 
 

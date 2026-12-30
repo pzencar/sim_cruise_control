@@ -23,7 +23,7 @@ DEFAULTS = {
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
     "clutch_action": "pause",    # "pause" or "cancel"
-    "pedal_action": "override",  # "override" (cruise resumes after), "cancel", "mirror"
+    "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
     "sounds": True,
     "write_log": False,
     "notice_accepted": False,
@@ -57,8 +57,7 @@ CHOICES = {
     "clutch_action": ("When I press the clutch", {
         "pause": "Pause, then continue", "cancel": "Turn cruise control off"}),
     "pedal_action": ("When I press the throttle", {
-        "override": "Speed up, then continue", "cancel": "Turn cruise control off",
-        "mirror": "Speed up through the key (experimental)"}),
+        "override": "Speed up, then continue", "cancel": "Turn cruise control off"}),
     "output": ("Send throttle with", {"keyboard": "Keyboard key", "vjoy": "vJoy pedal"}),
 }
 
@@ -147,6 +146,8 @@ def clean_config(saved):
     """Return (config, names of settings that were wrong). Unknown settings are ignored."""
     cfg = json.loads(json.dumps(DEFAULTS))
     wrong = []
+    if saved.get("pedal_action") == "mirror":       # an option of 1.1.1 to 1.1.3
+        saved = {**saved, "pedal_action": "override"}
     buttons = saved.get("buttons", {})
     if not isinstance(buttons, dict):
         buttons = {}

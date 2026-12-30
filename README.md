@@ -39,7 +39,7 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.1.3.zip` from the **Releases** page of this project on GitHub.
+1. Download `Sim-Cruise-Control-1.1.4.zip` from the **Releases** page of this project on GitHub.
 2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
    inside the zip, and do not use `Program Files`, or it cannot save your settings.
 3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
@@ -57,7 +57,7 @@ yourself if you trust it. You can:
   check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
 
   ```powershell
-  gh attestation verify .\Sim-Cruise-Control-1.1.3.zip --repo OWNER/REPOSITORY
+  gh attestation verify .\Sim-Cruise-Control-1.1.4.zip --repo OWNER/REPOSITORY
   ```
 
   This shows which source code and which build made the file. It does not check if the code is good.
@@ -65,7 +65,7 @@ yourself if you trust it. You can:
   same page. Capital and small letters do not matter:
 
   ```powershell
-  Get-FileHash .\Sim-Cruise-Control-1.1.3.zip -Algorithm SHA256
+  Get-FileHash .\Sim-Cruise-Control-1.1.4.zip -Algorithm SHA256
   ```
 
 - **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
@@ -124,14 +124,6 @@ switch to the game. The app then holds the key for 1.5 seconds.
 - It presses a real key. If you leave it on and open the game chat, it types `w`. Turn it off
   first.
 
-**Known limitation:** in Assetto Corsa EVO, after the app has used the throttle key, the game
-sometimes does not react to your pedal at once. Release the pedal fully and press it again. The
-game itself mixes the key and the pedal, so the app cannot fully fix this.
-
-**Experimental:** with **Speed up through the key**, the app also sends your pedal position as
-pulses of the throttle key, but only while cruise control is on. As soon as it turns off, the app
-releases the key. It needs **My throttle pedal**, and it changes nothing with vJoy.
-
 ## Overlay
 
 The overlay is a small display without a border that stays on top of the game. Click
@@ -182,7 +174,7 @@ Changes are saved at once.
 | Setting | Meaning |
 | --- | --- |
 | When I press the clutch | Pause and then continue, or turn off |
-| When I press the throttle | Speed up and then continue, turn off, or speed up through the key (experimental, see below) |
+| When I press the throttle | Speed up and then continue, or turn off |
 | Speed step | How much Faster and Slower change the speed |
 | Lowest speed, Highest speed | Limits for the set speed |
 | Acceleration | How fast it goes to a new set speed |
@@ -246,6 +238,8 @@ force feedback with vJoy devices. The vJoy way is not tested.
   could not read is kept as `cruise_config.broken.json`.
 - **The overlay is not visible:** use borderless window mode, and check that a game is in front.
   If it is lost, click **Reset position**.
+- **The throttle or the sounds behave strangely:** check that no second copy of the app is running,
+  also no old version in a console window.
 - **You hear tones although "Play sounds" is off:** look at **Last sound of this app** in the
   **Advanced** tab. It shows the last tone, when it was, and why. If the time does not fit, the tone
   came from another program. The app shows a warning if it finds another copy of itself.
@@ -315,7 +309,7 @@ versions from `tools/requirements-build.txt`, runs the tests, and makes
 `dist\Sim Cruise Control.exe`. This is one file for your own use, and it keeps its settings in `dist`.
 
 `build.bat --folder` makes the release instead, with the app as a normal folder in a zip:
-`release\1.1.3\Sim-Cruise-Control-1.1.3.zip` and `release\1.1.3\SHA256SUMS.txt`.
+`release\1.1.4\Sim-Cruise-Control-1.1.4.zip` and `release\1.1.4\SHA256SUMS.txt`.
 
 GitHub runs `build.bat --folder` for every push and pull request (`.github/workflows/build.yml`).
 Your zip will not have the same SHA256 as the download, for example because of the file times.
@@ -326,7 +320,7 @@ For the maintainer:
 
 1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
 2. Merge everything into the default branch and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.1.3` and `git push origin v1.1.3`.
+3. Push a tag with the same version, for example `git tag v1.1.4` and `git push origin v1.1.4`.
 4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
    only when the repository is public, so make it public before you push the tag.
 5. Download the zip from the draft, test it in the game, and then publish the draft.

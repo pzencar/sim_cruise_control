@@ -42,6 +42,11 @@ class ConfigTest(unittest.TestCase):
         del old["vjoy_dll"]
         self.assertEqual(cfg, {**old, "notice_accepted": False})
 
+    def test_removed_mirror_option(self):
+        other = {**DEFAULTS, "clutch_action": "cancel", "sounds": False, "step_kmh": 10}
+        cfg, problem = self.config({**other, "pedal_action": "mirror"})
+        self.assertEqual((cfg, problem), ({**other, "pedal_action": "override"}, ""))
+
     def test_save_and_load(self):
         cfg = {**DEFAULTS, "notice_accepted": True, "kp": 0.1}
         app.save_config(cfg)

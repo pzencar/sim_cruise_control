@@ -7,7 +7,7 @@ import threading
 import time
 
 from .config import LOG_FILE
-from .control import Cruise, mirror_level
+from .control import Cruise
 from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
 from .games import Telemetry, in_focus
 from .sounds import FASTER, SLOWER, Player, StateSounds
@@ -138,8 +138,6 @@ class Engine(threading.Thread):
                 frame.pedal = pedal
                 self._handle(cruise, frame, presses)
             level = throttle = cruise.step(frame, dt) if frame else 0.0
-            if cfg["pedal_action"] == "mirror" and self.out and self.out.needs_focus:
-                level = mirror_level(cruise, throttle, pedal)
             if push_from <= now < push_until:
                 level = 1.0
             if self.out:
@@ -161,7 +159,7 @@ class Engine(threading.Thread):
                          "front": any(in_focus(g, focus) for g in self.games)}
             if cruise.active and cfg["write_log"] and now >= next_log:
                 next_log = now + 0.1
-                self._log(now, frame, cruise, throttle, level)
+                self._log(now, frame, cruise, throttle)
 
     def _handle(self, cruise, frame, presses):
         for name in presses:
@@ -175,16 +173,16 @@ class Engine(threading.Thread):
                 cruise.change(1 if name == "faster" else -1)
                 self.player.play(FASTER if name == "faster" else SLOWER, "button")
 
-    def _log(self, now, frame, cruise, throttle, level):
+    def _log(self, now, frame, cruise, throttle):
         if not self.log_file:
             self.log_file = LOG_FILE.open("w", newline="", encoding="utf-8")
             self.log = csv.writer(self.log_file)
             self.log.writerow(["time", "speed", "target", "reference", "throttle",
-                               "game_gas", "pedal", "driver", "gear", "level_sent"])
+                               "game_gas", "pedal", "driver", "gear"])
         self.log.writerow([f"{now:.2f}", f"{frame.speed:.1f}", cruise.target,
                            f"{cruise.reference:.1f}", f"{throttle:.3f}", f"{frame.gas:.3f}",
                            "" if frame.pedal is None else f"{frame.pedal:.3f}",
-                           int(cruise.driver), frame.gear - 1, f"{level:.3f}"])
+                           int(cruise.driver), frame.gear - 1])
 
     # Learning: "pedal", "throttle_key", or the name of a button.
 

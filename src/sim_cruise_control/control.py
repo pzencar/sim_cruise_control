@@ -101,8 +101,8 @@ class Cruise:
     def _driver_in_charge(self, f, wanted):
         """The larger throttle wins, like in a real car.
 
-        The game follows the input that changed last, so the key must be released
-        while the pedal is still moving. After that the pedal works normally.
+        While the driver's pedal is in charge, the key is released, so the game
+        sees only the pedal.
         """
         if f.pedal is None or f.pedal < self.PEDAL_UP:
             self.driver = False
@@ -167,19 +167,6 @@ class Cruise:
             self.integral += c["ki"] * error * dt
             self.integral = max(0.0, min(c["max_throttle"], self.integral))
         return max(0.0, min(c["max_throttle"], c["kp"] * error + self.integral))
-
-
-def mirror_level(cruise, throttle, pedal):
-    """The level for the throttle key with pedal_action "mirror", 0 to 1.
-
-    While cruise is on, the key follows the driver's pedal when the driver is in charge, and
-    while the clutch is pressed. When cruise is off, nothing is sent for the pedal.
-    """
-    if not cruise.active or pedal is None or pedal < cruise.PEDAL_UP:
-        return throttle
-    if not cruise.driver and cruise.paused <= 0:
-        return throttle
-    return 1.0 if pedal >= 0.95 else max(throttle, pedal)
 
 
 class Pulser:
