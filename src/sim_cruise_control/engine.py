@@ -10,7 +10,7 @@ from .config import LOG_FILE
 from .control import Cruise, mirror_level
 from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
 from .games import Telemetry, in_focus
-from .sounds import Player, StateSounds
+from .sounds import FASTER, SLOWER, Player, StateSounds
 
 
 def keep_timer_accurate():
@@ -28,6 +28,8 @@ def keep_timer_accurate():
 
 class Engine(threading.Thread):
     """Owns the devices and the throttle. The window talks to it with `ask`."""
+
+    running = None      # two engines would press the same key and make their own sounds
 
     def __init__(self, cfg, games):
         super().__init__(daemon=True)
@@ -47,6 +49,9 @@ class Engine(threading.Thread):
         self.requests.put((kind, value))
 
     def start(self):
+        if Engine.running and Engine.running.is_alive():
+            raise RuntimeError("cruise control already runs in this app")
+        Engine.running = self
         super().start()
         atexit.register(self.stop)      # releases the throttle, also after an error
 
@@ -143,9 +148,9 @@ class Engine(threading.Thread):
                 cruise.cancel("no throttle output")
 
             paused = cruise.active and cruise.paused > 0
-            tones = sounds.update(cruise.active, paused or cruise.driver, now)
-            if tones:
-                self.player.play(tones)
+            sound = sounds.update(cruise.active, paused or cruise.driver, now)
+            if sound:
+                self.player.play(sound, cruise.message)
             self.view = {"speed": frame.speed if frame else None, "active": cruise.active,
                          "target": cruise.target, "driver": cruise.driver,
                          "throttle": throttle, "message": cruise.message,
@@ -168,7 +173,7 @@ class Engine(threading.Thread):
                 cruise.engage(frame, cruise.last_target)
             elif name in ("faster", "slower") and cruise.active:
                 cruise.change(1 if name == "faster" else -1)
-                self.player.play(((900 if name == "faster" else 700, 40),))
+                self.player.play(FASTER if name == "faster" else SLOWER, "button")
 
     def _log(self, now, frame, cruise, throttle, level):
         if not self.log_file:

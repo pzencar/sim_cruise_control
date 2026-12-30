@@ -1,6 +1,7 @@
-"""Runs the tests and builds the release. build.bat starts it, on your PC and on GitHub.
+"""Runs the tests and builds the app. build.bat starts it, on your PC and on GitHub.
 
-It makes release/<version>/ with the zip and SHA256SUMS.txt, and updates the app in dist/.
+Without options: one file for your own use, dist/Sim Cruise Control.exe
+With --folder:   the release, release/<version>/ with the zip of the app folder and SHA256SUMS.txt
 """
 import hashlib
 import os
@@ -15,8 +16,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from sim_cruise_control import APP_NAME, __version__  # noqa: E402
 
 BUILD = ROOT / "build"
-MADE = BUILD / "app" / APP_NAME         # always new, so it never has anybody's settings
-INSTALLED = ROOT / "dist" / APP_NAME    # for you to use, with your settings
+OUTPUT = BUILD / "app"
+MADE = OUTPUT / APP_NAME        # always new, so it never has anybody's settings
 EXTRA_FILES = ("README.md", "LICENSE", "games.example.json", "docs/overlay.png")
 
 VERSION_INFO = """VSVersionInfo(
@@ -44,59 +45,62 @@ def run(*arguments):
     subprocess.run([sys.executable, *arguments], cwd=ROOT, env=environment, check=True)
 
 
-def build_app():
+def build_app(kind):
     BUILD.mkdir(exist_ok=True)
     numbers = tuple(int(part) for part in __version__.split(".")) + (0,)
     info = BUILD / "version_info.txt"
     info.write_text(VERSION_INFO.format(numbers=numbers, version=__version__, name=APP_NAME),
                     encoding="utf-8")
-    run("-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN", "--onedir",
+    run("-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN", kind,
         "--windowed", "--noupx", "--name", APP_NAME, "--version-file", str(info),
-        "--paths", "src", "--distpath", str(MADE.parent), "--workpath", str(BUILD),
+        "--paths", "src", "--distpath", str(OUTPUT), "--workpath", str(BUILD),
         "--specpath", str(BUILD), "src/sim_cruise_control/__main__.py")
-    for name in EXTRA_FILES:
-        (MADE / name).parent.mkdir(exist_ok=True)
-        shutil.copyfile(ROOT / name, MADE / name)
 
 
 def make_release():
+    for name in EXTRA_FILES:
+        (MADE / name).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / name, MADE / name)
     folder = ROOT / "release" / __version__
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"Sim-Cruise-Control-{__version__}.zip"
     files = sorted(path for path in MADE.rglob("*") if path.is_file())
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in files:
-            archive.write(path, path.relative_to(MADE.parent))
+            archive.write(path, path.relative_to(OUTPUT))
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     (folder / "SHA256SUMS.txt").write_bytes(f"{digest}  {target.name}\n".encode())
     print(f"{target.relative_to(ROOT)}: {len(files)} files, {target.stat().st_size} bytes")
     print(f"SHA256 {digest}")
 
 
-def update_installed():
-    """Replace the program in dist/, and keep the settings next to it."""
+def copy_to_dist():
+    """Your settings are next to the .exe in dist/. They are not touched."""
+    target = ROOT / "dist" / f"{APP_NAME}.exe"
+    target.parent.mkdir(exist_ok=True)
     try:
-        if (INSTALLED / "_internal").exists():
-            # Windows does not rename a folder with files in use, so nothing is half deleted.
-            old = BUILD / "old_internal"
-            shutil.rmtree(old, ignore_errors=True)
-            (INSTALLED / "_internal").rename(old)
-            shutil.rmtree(old, ignore_errors=True)
-        shutil.copytree(MADE, INSTALLED, dirs_exist_ok=True)
+        shutil.copyfile(OUTPUT / target.name, target)
     except OSError as problem:
-        sys.exit(f"The release is ready, but dist was not updated. Close the app first. {problem}")
+        sys.exit(f"Could not replace {target.relative_to(ROOT)}. Close the app first. {problem}")
+    print(f"{target.relative_to(ROOT)}: version {__version__}, {target.stat().st_size} bytes")
 
 
 def main():
+    if sys.argv[1:] not in ([], ["--folder"]):
+        sys.exit(__doc__)
+    folder = bool(sys.argv[1:])
     # On GitHub: a tag like v1.2.3 must be the version of the app.
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         tag = os.environ.get("GITHUB_REF_NAME")
         if tag != f"v{__version__}":
             sys.exit(f"The tag is {tag}, but the version of the app is {__version__}.")
     run("-m", "unittest", "discover", "-s", "tests")
-    build_app()
-    make_release()
-    update_installed()
+    if folder:
+        build_app("--onedir")
+        make_release()
+    else:
+        build_app("--onefile")
+        copy_to_dist()
 
 
 if __name__ == "__main__":

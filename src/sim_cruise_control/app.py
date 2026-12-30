@@ -7,7 +7,9 @@ from .config import CHOICES, NUMBERS, OVERLAY, TUNING, load_config, save_config
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
+from .others import Watcher
 from .overlay import Overlay
+from .sounds import TEST
 
 NOTICE = """This is an unofficial tool. It is not made or approved by the developers of any game.
 
@@ -34,7 +36,8 @@ class App:
         self.problem = problem      # stays visible until the app is closed
         self.engine = Engine(cfg, games)
         self.overlay = None
-        root.title(APP_NAME)
+        self.watcher = Watcher()
+        root.title(f"{APP_NAME} {__version__}")
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind_class("TCombobox", "<MouseWheel>", lambda _: "break")
@@ -50,6 +53,8 @@ class App:
         self.detach.pack(side="right")
         self.detail = ttk.Label(top, width=62, wraplength=470)
         self.detail.pack(anchor="w")
+        self.warning = ttk.Label(top, wraplength=470, foreground="#b00020",
+                                 font=("Segoe UI", 10, "bold"))
 
         tabs = ttk.Notebook(root)
         tabs.pack(fill="both", expand=True, padx=12, pady=8)
@@ -68,7 +73,7 @@ class App:
             self._choice_row(behaviour, name)
         for name, spec in NUMBERS.items():
             self._number_row(behaviour, name, spec)
-        self._check_row(behaviour, "sounds", "Play sounds")
+        self._check_row(behaviour, "sounds", "Play sounds", self._set_sounds)
         self._check_row(overlay, "overlay", "Show overlay", self._show_overlay)
         self._check_row(overlay, "overlay_locked", "Lock position (mouse clicks go to the game)")
         self._check_row(overlay, "overlay_only_in_game", "Show only while a game is in front")
@@ -91,11 +96,13 @@ class App:
                    command=self._push).pack(side="left")
         ttk.Button(row, text="Find devices again",
                    command=lambda: self.engine.ask("rescan")).pack(side="left", padx=6)
-        ttk.Label(advanced, text=f"Version {__version__}", foreground="#666666").grid(
-            columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left")
+        self.sound_note = ttk.Label(advanced, foreground="#666666")
+        self.sound_note.grid(columnspan=3, sticky="w", pady=(8, 0))
 
         self._show_names()
         self.engine.start()
+        self.watcher.start()
         self._show_overlay(cfg["overlay"], save=False)
         self._refresh()
 
@@ -163,6 +170,15 @@ class App:
             self.note = "Saved."
         except OSError as problem:
             self.note = f"Could not save: {problem}"
+
+    def _set_sounds(self, on):
+        self._set("sounds", on)
+        if not on:
+            self.engine.player.silence()
+
+    def _test_sound(self):
+        self.engine.player.play(TEST, "Test sound button")
+        self.note = "" if self.cfg["sounds"] else "\"Play sounds\" is off, so there is no sound."
 
     def _show_overlay(self, on, save=True):
         if save:
@@ -258,10 +274,22 @@ class App:
             lines.insert(0, f"Game: {name}" if v["seen"] else
                          f"Found data for {name}, but its window was not in front yet")
         self.detail.configure(text="\n".join(lines).rstrip())
+        player = self.engine.player
+        self.sound_note.configure(text=f"Last sound of this app: {player.played}\n"
+                                       f"Last sound that was kept silent: {player.muted}")
+        other = self.watcher.found
+        if other:
+            self.warning.configure(text=(
+                "Another cruise control is running. Close it, because it also presses the "
+                f"throttle key and makes its own sounds. ({other})"))
+            self.warning.pack(anchor="w", pady=(4, 0))
+        else:
+            self.warning.pack_forget()
         self.root.after(100, self._refresh)
 
     def close(self):
         self.engine.stop()      # releases the throttle
+        self.watcher.stopping.set()
         if self.overlay:
             self.overlay.stop()
         self._save_overlay_changes()

@@ -39,7 +39,7 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.1.2.zip` from the **Releases** page of this project on GitHub.
+1. Download `Sim-Cruise-Control-1.1.3.zip` from the **Releases** page of this project on GitHub.
 2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
    inside the zip, and do not use `Program Files`, or it cannot save your settings.
 3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
@@ -57,7 +57,7 @@ yourself if you trust it. You can:
   check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
 
   ```powershell
-  gh attestation verify .\Sim-Cruise-Control-1.1.2.zip --repo OWNER/REPOSITORY
+  gh attestation verify .\Sim-Cruise-Control-1.1.3.zip --repo OWNER/REPOSITORY
   ```
 
   This shows which source code and which build made the file. It does not check if the code is good.
@@ -65,7 +65,7 @@ yourself if you trust it. You can:
   same page. Capital and small letters do not matter:
 
   ```powershell
-  Get-FileHash .\Sim-Cruise-Control-1.1.2.zip -Algorithm SHA256
+  Get-FileHash .\Sim-Cruise-Control-1.1.3.zip -Algorithm SHA256
   ```
 
 - **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
@@ -246,8 +246,9 @@ force feedback with vJoy devices. The vJoy way is not tested.
   could not read is kept as `cruise_config.broken.json`.
 - **The overlay is not visible:** use borderless window mode, and check that a game is in front.
   If it is lost, click **Reset position**.
-- **You hear tones although "Play sounds" is off:** another copy of the app may be running, for
-  example an older version. Close it in the Task Manager.
+- **You hear tones although "Play sounds" is off:** look at **Last sound of this app** in the
+  **Advanced** tab. It shows the last tone, when it was, and why. If the time does not fit, the tone
+  came from another program. The app shows a warning if it finds another copy of itself.
 - **Start with fresh settings:** close the app and delete `cruise_config.json`.
 
 ## Privacy
@@ -310,12 +311,13 @@ Run the tests with `.venv\Scripts\python -m unittest discover -s tests`.
 ## Build the app
 
 You need Python 3.10. Run `build.bat`. It creates `.venv`, downloads PyInstaller in exactly the
-versions from `tools/requirements-build.txt`, runs the tests, and makes:
+versions from `tools/requirements-build.txt`, runs the tests, and makes
+`dist\Sim Cruise Control.exe`. This is one file for your own use, and it keeps its settings in `dist`.
 
-- `release\1.1.2\Sim-Cruise-Control-1.1.2.zip` and `release\1.1.2\SHA256SUMS.txt`
-- `dist\Sim Cruise Control`, the same app for your own use. A new build keeps your settings there.
+`build.bat --folder` makes the release instead, with the app as a normal folder in a zip:
+`release\1.1.3\Sim-Cruise-Control-1.1.3.zip` and `release\1.1.3\SHA256SUMS.txt`.
 
-GitHub runs the same `build.bat` for every push and pull request (`.github/workflows/build.yml`).
+GitHub runs `build.bat --folder` for every push and pull request (`.github/workflows/build.yml`).
 Your zip will not have the same SHA256 as the download, for example because of the file times.
 
 ### Make a release
@@ -324,7 +326,7 @@ For the maintainer:
 
 1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
 2. Merge everything into the default branch and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.1.2` and `git push origin v1.1.2`.
+3. Push a tag with the same version, for example `git tag v1.1.3` and `git push origin v1.1.3`.
 4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
    only when the repository is public, so make it public before you push the tag.
 5. Download the zip from the draft, test it in the game, and then publish the draft.
@@ -343,11 +345,12 @@ src/sim_cruise_control/
   overlay.py    the display over the game
   drawing.py    draws the overlay
   sounds.py     tones for the changes of cruise control
+  others.py     finds other running copies
   devices.py    keyboard, vJoy, USB devices and the game window
   config.py     settings, their limits, and repair of damaged files
 tests/          unit tests, one file for each module they test
 games.example.json   start point for your own games.json
-build.bat       makes the app and the release files
+build.bat       makes the app, or the release files
 tools/          the build script and the exact versions for the build
 .github/        builds the app on GitHub
 pyproject.toml  package description

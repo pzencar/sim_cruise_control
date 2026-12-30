@@ -5,6 +5,7 @@ import tempfile
 import time
 import tkinter
 import unittest
+import winsound
 from pathlib import Path
 from unittest import mock
 
@@ -91,7 +92,7 @@ class EngineTest(unittest.TestCase):
         self.engine = engine.Engine(self.cfg, GAMES)
         self.played = []
         self.engine.player = mock.Mock()
-        self.engine.player.play = self.played.append
+        self.engine.player.play = lambda sound, _reason: self.played.append(sound)
         self.engine.start()
         self.addCleanup(self.engine.stop)
         self.wait(lambda: self.engine.view["speed"])
@@ -141,6 +142,16 @@ class EngineTest(unittest.TestCase):
             self.assertEqual(self.played, [OFF])
             self.world.focus = self.world.game = True
             time.sleep(0.03)
+
+    def test_only_one_engine_can_run(self):
+        self.start()
+        second = engine.Engine(self.cfg, GAMES)
+        with self.assertRaises(RuntimeError):
+            second.start()
+        self.assertFalse(second.is_alive() or second.player.is_alive())
+        self.engine.stop()
+        second.start()      # the first one has ended
+        self.addCleanup(second.stop)
 
     def test_key_is_never_sent_for_the_pedal_without_mirror(self):
         for settings in ({"pedal_action": "override"},
@@ -205,7 +216,12 @@ class CheckboxTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         patches = [mock.patch.object(config, "CONFIG_FILE", Path(folder.name) / "c.json")]
-        patches += [mock.patch.object(engine, n, f) for n, f in World().fakes.items()]
+        self.world = World()
+        patches += [mock.patch.object(engine, n, f) for n, f in self.world.fakes.items()]
+        self.heard = []
+        for name in ("Beep", "MessageBeep", "PlaySound"):       # everything that Windows offers
+            patches.append(mock.patch.object(
+                winsound, name, lambda *values, name=name: self.heard.append((name, *values))))
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -214,14 +230,13 @@ class CheckboxTest(unittest.TestCase):
         root = tkinter.Tk()
         root.withdraw()
         window = app.App(root, config.load_config()[0], GAMES)
-        self.heard = []
-        window.engine.player.beep = lambda hz, ms: self.heard.append(hz)
         return window
 
     def click(self, parent):
         for child in parent.winfo_children():
             if child.winfo_class() == "TCheckbutton" and child["text"] == "Play sounds":
-                child.invoke()
+                for event in ("<Enter>", "<ButtonPress-1>", "<ButtonRelease-1>"):
+                    child.event_generate(event, x=5, y=5)
             self.click(child)
 
     def sounds(self, window):
@@ -241,6 +256,120 @@ class CheckboxTest(unittest.TestCase):
         self.click(window.root)
         self.assertTrue(self.sounds(window))
         window.close()
+
+    def drive(self, window):
+        """Everything that can make a sound. Returns which steps made one."""
+        world, loud = self.world, []
+
+        def step(name, *presses, wait=0.03, **changes):
+            before = len(self.heard)
+            for key, value in changes.items():
+                if key in ("focus", "game"):
+                    setattr(world, key, value)
+                else:
+                    world.frame = {**world.frame, key: value}
+            world.presses = list(presses)
+            end = time.perf_counter() + wait
+            while time.perf_counter() < end:
+                window.root.update()
+                time.sleep(0.002)
+            if len(self.heard) > before:
+                loud.append(name)
+
+        def active(wanted):
+            self.assertEqual(window.engine.view["active"], wanted, window.engine.view)
+        for setting in ("clutch_action", "pedal_action"):
+            window._set(setting, config.DEFAULTS[setting])
+        step("start", wait=0.1)
+        for name, change, back in (
+                ("button", {}, {}), ("brake", {"brake": 0.5}, {"brake": 0.0}),
+                ("handbrake", {"handbrake": 0.5}, {"handbrake": 0.0}),
+                ("focus", {"focus": False}, {"focus": True}),
+                ("game", {"game": False}, {"game": True}),
+                ("live", {"live": False}, {"live": True}),
+                ("speed", {"speed": 10.0}, {"speed": 100.0})):
+            step("on", "toggle")
+            active(True)
+            step("off " + name, *([] if change else ["toggle"]), **change)
+            active(False)
+            step("back", **back)
+        step("resume", "resume")
+        step("faster", "faster")
+        step("slower", "slower")
+        step("clutch", clutch=0.0, wait=0.25)
+        step("continue", clutch=1.0, wait=0.25)
+        step("pedal", pedal=0.6, wait=0.25)
+        step("pedal up", pedal=0.0, wait=0.25)
+        active(True)
+        window.engine.ask("output")
+        step("settings")
+        active(False)
+        for setting, change in (("clutch_action", {"clutch": 0.0}),
+                                ("pedal_action", {"pedal": 0.6})):
+            window._set(setting, "cancel")
+            step("on", "toggle")
+            step("off " + setting, **change)
+            active(False)
+            step("back", clutch=1.0, pedal=0.0)
+        step("on", "toggle")
+        before = len(self.heard)
+        window.close()
+        return loud + (["close"] if len(self.heard) > before else [])
+
+    def choose(self, parent, text):
+        """Pick an entry in the drop-down list that has it."""
+        for child in parent.winfo_children():
+            if child.winfo_class() == "TCombobox" and text in child["values"] and \
+                    str(child.grid_info().get("row")) == self.row:
+                child.set(text)
+                child.event_generate("<<ComboboxSelected>>")
+            self.choose(child, text)
+
+    def test_clutch_turns_it_off_and_then_the_brake_is_silent(self):
+        """A driver heard the off sound at the brake, with sounds off."""
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        for sounds in (True, False):
+            window = self.open()
+            if not sounds:
+                self.click(window.root)
+            self.row = "0"
+            self.choose(window.root, "Turn cruise control off")
+            window.root.update()
+            view, frames = [], self.world.frame
+            self.heard.clear()
+            for presses, change in (([], {}), (["toggle"], {}), ([], {"clutch": 0.0}),
+                                    ([], {"clutch": 0.0, "brake": 0.5}), ([], {})):
+                self.world.frame = {**frames, **change}
+                self.world.presses = presses
+                time.sleep(0.1)
+                view.append((window.engine.view["active"], len(self.heard)))
+            self.assertEqual(window.engine.view["message"], "OFF (clutch)")
+            self.assertIs(window.engine.cfg, window.cfg)
+            on, off = (2, 4) if sounds else (0, 0)      # each sound has two tones
+            self.assertEqual(view, [(False, 0), (True, on), (False, off), (False, off),
+                                    (False, off)])
+            window.close()
+
+    def test_the_checkbox_covers_every_sound(self):
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        window = self.open()
+        loud = self.drive(window)
+        self.assertEqual(set(loud), {
+            "on", "off button", "off brake", "off handbrake", "off focus", "off game",
+            "off live", "off speed", "off clutch_action", "off pedal_action", "resume",
+            "faster", "slower", "clutch", "continue", "pedal", "pedal up", "settings"})
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        window = self.open()
+        self.click(window.root)
+        self.heard.clear()
+        self.assertEqual(self.drive(window), [])
+        window = self.open()        # after a restart
+        self.assertEqual(self.drive(window), [])
+        window._test_sound()
+        time.sleep(0.03)
+        self.assertEqual(self.heard, [])
+        self.assertEqual(window.engine.player.played, "none")
+        self.assertTrue(window.engine.player.muted.startswith("test, "))
 
 
 if __name__ == "__main__":
