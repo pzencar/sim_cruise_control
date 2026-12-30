@@ -1,0 +1,82 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10.11"
+      # The same script as on a normal PC. For a tag, it also checks the version.
+      - name: Test and build
+        shell: cmd
+        run: .\build.bat
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            release/*/Sim-Cruise-Control-*.zip
+            release/*/SHA256SUMS.txt
+          if-no-files-found: error
+
+  # Only for a version tag. It makes a draft, and a person publishes it.
+  draft-release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - name: Collect and check the files
+        run: |
+          mkdir upload
+          find files -type f -exec cp {} upload/ \;
+          cd upload
+          sha256sum --check SHA256SUMS.txt
+      - name: Stop if this version is already published
+        run: |
+          drafts=$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq '.[] | select(.tag_name == env.TAG) | .draft')
+          if grep -qx false <<< "$drafts"; then
+            echo "::error::Release $TAG is already published. It is not changed."
+            exit 1
+          fi
+          if [ -n "$drafts" ]; then
+            echo "::error::There is already a draft for $TAG. Delete it, then run this again."
+            exit 1
+          fi
+      # Free GitHub plans have this only for public repositories.
+      - name: Sign where the zip was built
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: upload/Sim-Cruise-Control-*.zip
+      - name: Create the draft
+        run: |
+          gh release create "$TAG" upload/* --draft --verify-tag \
+            --title "Sim Cruise Control $TAG" --generate-notes

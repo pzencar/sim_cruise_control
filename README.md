@@ -39,23 +39,49 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.1.1.zip` and `SHA256SUMS.txt` from the same page.
-2. Check that the download is not damaged or changed. Open PowerShell in the download folder,
-   run this, and compare the result with the line in `SHA256SUMS.txt`:
-
-   ```powershell
-   Get-FileHash .\Sim-Cruise-Control-1.1.1.zip -Algorithm SHA256
-   ```
-
-   Capital and small letters do not matter.
-3. Extract the zip to a normal folder, for example in Documents. Do not start the app from
+1. Download `Sim-Cruise-Control-1.1.2.zip` from the **Releases** page of this project on GitHub.
+2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
    inside the zip, and do not use `Program Files`, or it cannot save your settings.
-4. Start `Sim Cruise Control.exe`. You do not need Python or administrator rights.
+3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
+   `_internal` next to it. You do not need Python or administrator rights.
 
-Windows may warn about an **unknown publisher**, because the app is not signed. If the
-SHA256 matches and you trust the page you downloaded it from, choose **More info** and then
-**Run anyway**. Some antivirus programs also warn about apps that are packed this way. If you
-do not want to trust the .exe, read the code and build it yourself (see below).
+### The Windows warning
+
+Windows may say that the app is from an **unknown publisher**. This is because the app is not
+signed. A signing certificate costs money, and this is a free hobby project. The warning does not
+mean that Windows found something bad, but it also does not mean that the app is safe. So decide
+yourself if you trust it. You can:
+
+- **Check where the file comes from.** The zip on the Releases page is built by GitHub from the
+  public source code, not on somebody's PC. With the [GitHub CLI](https://cli.github.com/) you can
+  check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
+
+  ```powershell
+  gh attestation verify .\Sim-Cruise-Control-1.1.2.zip --repo OWNER/REPOSITORY
+  ```
+
+  This shows which source code and which build made the file. It does not check if the code is good.
+- **Check that the download is complete.** Compare this with the line in `SHA256SUMS.txt` from the
+  same page. Capital and small letters do not matter:
+
+  ```powershell
+  Get-FileHash .\Sim-Cruise-Control-1.1.2.zip -Algorithm SHA256
+  ```
+
+- **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
+
+If you decide to trust it, choose **More info** and then **Run anyway**.
+
+### Update to a new version
+
+1. Close the app.
+2. Extract the new zip over the old folder, and let Windows replace the files.
+
+Your settings stay, because the zip has no `cruise_config.json` and no `games.json`. If the app
+does not start after that, delete the folder `_internal` and extract the zip again.
+
+Version 1.1.1 and older were a single .exe. Copy `cruise_config.json`, and `games.json` if you have
+one, from the old folder into the new folder `Sim Cruise Control`, next to the .exe.
 
 ## Setup in Assetto Corsa EVO
 
@@ -281,19 +307,30 @@ it, not next to the code. The .exe keeps them next to itself.
 
 Run the tests with `.venv\Scripts\python -m unittest discover -s tests`.
 
-## Build the .exe
+## Build the app
 
-Run `build.bat`. It creates `.venv`, downloads PyInstaller, runs the tests, and makes:
+You need Python 3.10. Run `build.bat`. It creates `.venv`, downloads PyInstaller in exactly the
+versions from `tools/requirements-build.txt`, runs the tests, and makes:
 
-- `dist\Sim Cruise Control.exe`
-- `release\1.1.1\Sim-Cruise-Control-1.1.1.zip` and `release\1.1.1\SHA256SUMS.txt`
+- `release\1.1.2\Sim-Cruise-Control-1.1.2.zip` and `release\1.1.2\SHA256SUMS.txt`
+- `dist\Sim Cruise Control`, the same app for your own use. A new build keeps your settings there.
 
-Your .exe will not have the same SHA256 as the download.
+GitHub runs the same `build.bat` for every push and pull request (`.github/workflows/build.yml`).
+Your zip will not have the same SHA256 as the download, for example because of the file times.
 
-**To make a GitHub release:** change `__version__` in `src/sim_cruise_control/__init__.py` and
-the file names in this README if it is a new version, run `build.bat`, create a release on GitHub
-with a tag such as `v1.1.1`, and upload the two files from `release\1.1.1`. Do not commit the .exe or
-the zip. Do not upload the `dist` folder, because your own settings may be in it.
+### Make a release
+
+For the maintainer:
+
+1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
+2. Merge everything into the default branch and push it. Wait until the build on GitHub is green.
+3. Push a tag with the same version, for example `git tag v1.1.2` and `git push origin v1.1.2`.
+4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
+   only when the repository is public, so make it public before you push the tag.
+5. Download the zip from the draft, test it in the game, and then publish the draft.
+
+A published release is never changed by the build. For a fix, use a new version.
+Do not commit or upload the `dist` folder, because your own settings may be in it.
 
 ## Folders
 
@@ -310,13 +347,15 @@ src/sim_cruise_control/
   config.py     settings, their limits, and repair of damaged files
 tests/          unit tests, one file for each module they test
 games.example.json   start point for your own games.json
-build.bat       makes the .exe and the release files
+build.bat       makes the app and the release files
+tools/          the build script and the exact versions for the build
+.github/        builds the app on GitHub
 pyproject.toml  package description
 ```
 
 ## Licence
 
-MIT, see `LICENSE`. The .exe also contains Python and Tcl/Tk, which have their own licences:
+MIT, see `LICENSE`. The app folder also contains Python and Tcl/Tk, which have their own licences:
 [Python](https://docs.python.org/3/license.html), [Tcl/Tk](https://www.tcl.tk/software/tcltk/license.html).
 
 This project is not affiliated with KUNOS Simulazioni or any other game developer. Game names

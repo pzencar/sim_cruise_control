@@ -12,9 +12,6 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
 
-[project.optional-dependencies]
-build = ["pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.11"]
-
 [project.gui-scripts]
 sim-cruise-control = "sim_cruise_control.app:main"
 
