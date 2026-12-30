@@ -7,7 +7,7 @@ from collections import namedtuple
 from .config import LIMITS
 from .drawing import Painter, size_at
 
-# What the overlay shows. `state` is "on", "pedal", "paused" or "off".
+# What the overlay shows. `state` is "on", "pedal", "braking", "paused" or "off".
 Look = namedtuple("Look", "state label target speed note dim")
 
 MOVE_NOTE = "Drag to move, wheel for size"
@@ -36,7 +36,8 @@ class Display:
         speed = "--" if view["speed"] is None else f"{view['speed']:.0f}"
         if active:
             state, label = (("paused", "PAUSED") if view["paused"] else
-                            ("pedal", "PEDAL") if view["driver"] else ("on", "ON"))
+                            ("pedal", "PEDAL") if view["driver"] else
+                            ("braking", "BRAKING") if view["braking"] else ("on", "ON"))
             return Look(state, label, f"{view['target']:.0f}", speed, "", False)
         last = view["last_target"]
         return Look("off", "OFF", f"{last:.0f}" if last else "--", speed, self.note, True)

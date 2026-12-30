@@ -22,7 +22,7 @@ DOWN = {**UP, "axis": "Y", "released": 60000, "pressed": 20000}     # an inverte
 
 class Simulation:
     def __init__(self, script, seconds, game, settings):
-        self.t, self.ticks, self.rows = 100.0, 0, []
+        self.t, self.ticks, self.rows, self.brakes = 100.0, 0, [], []
         self.script, self.end = sorted(script, key=lambda event: event[0]), seconds
         self.game = game
         self.focus = (game["exe"][0], "")
@@ -36,7 +36,7 @@ class Simulation:
         self.memory.add(game)
         find = self.memory.open
         self.memory.open = lambda name, size: None if self.gone else find(name, size)
-        self.key = False
+        self.key = self.brake_key = False
         sim = self
 
         class Sticks(devices.Sticks):
@@ -62,23 +62,26 @@ class Simulation:
             def current(self):
                 return sim.focus
 
-        class Key(devices.KeyboardThrottle):
-            def __init__(self, cfg, _sticks):
-                self.pulser, self.down = Pulser(cfg["pulse_period_s"]), False
+        class Key(devices.PulsedKey):
+            def __init__(self, scan, period):
+                self.scan, self.pulser, self.down = scan, Pulser(period), False
 
             def _send(self, down):
                 if sim.locked:
                     raise OSError
-                self.down = sim.key = down
+                self.down = down
+                if self.scan == DEFAULTS["throttle_scancode"]:
+                    sim.key = down
+                else:
+                    sim.brake_key = down
 
         cfg = {**json.loads(json.dumps(DEFAULTS)), **settings}
         fakes = {"Sticks": Sticks, "Buttons": Buttons, "GameWindow": Window,
-                 "KeyboardThrottle": Key, "time": self,
+                 "PulsedKey": Key, "time": self,
                  "Telemetry": lambda all_games: games.Telemetry(all_games, self.memory)}
         with mock.patch.multiple(engine, **fakes), mock.patch.object(games, "time", self):
             self.engine = engine.Engine(cfg, [game] if game not in GAMES else GAMES)
             self.engine.player = mock.Mock()
-            self.engine.out = self.engine.log_file = None
             self.engine._loop()
 
     def perf_counter(self):
@@ -88,6 +91,8 @@ class Simulation:
         """One step of the loop has ended. Prepare the next one."""
         now = self.t - 100
         self.rows.append((now, self.key, dict(self.engine.view)))
+        self.brakes.append((now, self.brake_key))
+        assert not (self.key and self.brake_key), "both keys are down"
         if now >= self.end:
             self.engine.stopping.set()
         self.t += seconds
@@ -97,7 +102,7 @@ class Simulation:
                 if name in self.values:
                     self.values[name] = value
                 elif name == "request":
-                    self.engine.ask(value)
+                    self.engine.ask(*value if isinstance(value, tuple) else (value,))
                 else:
                     assert hasattr(self, name), name
                     setattr(self, name, value)
@@ -114,6 +119,9 @@ class Simulation:
 
     def pressed(self, start, end):
         return any(key for now, key, _ in self.rows if start <= now <= end)
+
+    def braked(self, start, end):
+        return any(key for now, key in self.brakes if start <= now <= end)
 
 
 class SimulationTest(unittest.TestCase):
@@ -280,19 +288,12 @@ class WaitingTest(SimulationTest):
 
 
 class PedalsTest(SimulationTest):
-    """The driver's own brake pedal."""
-
-    def test_brake(self):
+    def test_without_braking_the_brake_comes_only_from_the_game(self):
         rest, half = {"Y": 60000}, {"Y": 50000}
         self.run_with((0, {"axes": rest}), (2, {"axes": half}), brake_pedal=DOWN)
-        self.is_off(2.1, "brake")
-        self.run_with((0, {"axes": rest}), (2, {"brake": 0.5}), brake_pedal=DOWN)
-        self.is_off(2.1, "brake")       # the brake of the game still counts
-
-    def test_not_connected(self):
-        self.run_with(brake_pedal=DOWN)
         self.drives(2, 8)
-        self.assertEqual(self.sim.view(8)["levels"], {"pedal": None, "brake_pedal": None})
+        self.run_with((0, {"axes": rest}), (2, {"brake": 0.5}), brake_pedal=DOWN)
+        self.is_off(2.1, "brake")
 
     def test_clutch_always_comes_from_the_game(self):
         self.run_with((0, {"axes": {"X": 0}}), (2, {"axes": {"X": 65535}}),

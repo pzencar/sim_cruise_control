@@ -6,9 +6,9 @@ import queue
 import threading
 import time
 
-from .config import LOG_FILE, PEDALS
+from .config import KEYS, LOG_FILE, PEDALS
 from .control import Cruise
-from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
+from .devices import Buttons, GameWindow, PulsedKey, Sticks, VJoyThrottle
 from .games import Telemetry, in_focus
 from .sounds import FASTER, SLOWER, Player, StateSounds
 
@@ -29,6 +29,8 @@ def keep_timer_accurate():
 class Engine(threading.Thread):
     """Owns the devices and the throttle. The window talks to it with `ask`."""
 
+    FADE_S = 1.0        # until the game's brake value has no part of our own braking
+
     running = None      # two engines would press the same key and make their own sounds
 
     def __init__(self, cfg, games):
@@ -40,9 +42,11 @@ class Engine(threading.Thread):
         self.view = {"speed": None, "active": False, "target": 0, "driver": False,
                      "throttle": 0.0, "message": "", "pedal": None, "devices": 0,
                      "game": None, "seen": False, "paused": False, "last_target": 0,
-                     "front": False, "levels": {}}
+                     "front": False, "levels": {}, "braking": False,
+                     "brake_problem": ""}
         self.error = ""
-        self.learning = None
+        self.learning = self.log_file = None
+        self.out = self.brake_out = None    # for the throttle and the brake
         self.player = Player(lambda: cfg["sounds"])
 
     def ask(self, kind, value=None):
@@ -60,8 +64,6 @@ class Engine(threading.Thread):
         self.join(2)
 
     def run(self):
-        self.out = None
-        self.log_file = None
         self.player.start()
         try:
             self._loop()
@@ -74,19 +76,22 @@ class Engine(threading.Thread):
                 self.log_file.close()
 
     def _close_output(self):
-        if self.out:
-            try:
-                self.out.close()
-            except OSError:
-                pass
-            self.out = None
+        for out in (self.out, self.brake_out):
+            if out:
+                try:
+                    out.close()
+                except OSError:
+                    pass
+        self.out = self.brake_out = None
 
     def _open_output(self):
         self._close_output()
         self.error = ""
+        cfg = self.cfg
         try:
-            kind = VJoyThrottle if self.cfg["output"] == "vjoy" else KeyboardThrottle
-            self.out = kind(self.cfg, self.sticks)
+            self.out = (VJoyThrottle(cfg, self.sticks) if cfg["output"] == "vjoy" else
+                        PulsedKey(cfg["throttle_scancode"], cfg["pulse_period_s"]))
+            self.brake_out = PulsedKey(cfg["brake_scancode"], cfg["pulse_period_s"])
         except (RuntimeError, OSError) as problem:
             self.error = str(problem)
 
@@ -101,6 +106,8 @@ class Engine(threading.Thread):
         telemetry, window, cruise = Telemetry(self.games), GameWindow(), Cruise(cfg)
         last = time.perf_counter()
         next_log = push_from = push_until = 0.0
+        push = None
+        braked = -1e9       # when it last used the brake
         sounds = StateSounds()
         reader = game_window = None     # what cruise control drives with
         while not self.stopping.is_set():
@@ -117,8 +124,8 @@ class Engine(threading.Thread):
                     self._rescan()
                 elif kind == "output":
                     self._open_output()
-                elif kind == "push":        # for binding the throttle in the game
-                    push_from, push_until = now + 5, now + 6.5
+                elif kind == "push":        # for binding a key in the game
+                    push, push_from, push_until = value, now + 5, now + 6.5
                 elif kind == "learn":
                     self._start_learning(value, now)
 
@@ -137,8 +144,14 @@ class Engine(threading.Thread):
             if self.learning:
                 self._learn(now)
                 presses = []
+            brake_problem = self._brake_problem(levels)
+            can_brake = cfg["braking"] and not brake_problem
             if frame:
-                self._use_own_pedals(frame, pedal, levels)
+                frame.pedal, game_brake = pedal, frame.brake
+                if cfg["braking"] and levels["brake_pedal"] is not None:
+                    frame.brake = levels["brake_pedal"]     # the game's value has our key in it
+                elif now - braked < self.FADE_S:
+                    frame.brake = 0.0
             if cruise.active:
                 cruise.wait(self._problem(cruise, frame, reader, in_front,
                                           window.exists(game_window)), dt)
@@ -149,15 +162,17 @@ class Engine(threading.Thread):
             drive = cruise.active and not cruise.waiting
             if drive:
                 game_window = window.handle
-            level = throttle = cruise.step(frame, dt) if drive else 0.0
+            throttle = cruise.step(frame, dt, can_brake) if drive else 0.0
+            brake = cruise.brake if drive else 0.0
+            if brake > 0:
+                braked = now
+            wanted = [(self.out, throttle), (self.brake_out, brake)]
             if push_from <= now < push_until:
-                level = 1.0
+                cruise.cancel("settings changed")
+                wanted = [(self.out, float(push == "throttle_key")),
+                          (self.brake_out, float(push == "brake_key"))]
             if self.out:
-                try:
-                    self.out.set(level, dt)
-                except OSError:     # on the lock screen, for example
-                    if level > 0:
-                        raise       # otherwise it tries again to release the key
+                self._send(wanted, dt)
             else:
                 cruise.cancel("no throttle output")
 
@@ -171,17 +186,36 @@ class Engine(threading.Thread):
                          "pedal": pedal, "devices": len(self.sticks.ids),
                          "game": game, "seen": bool(game and reader.seen),
                          "paused": paused, "levels": levels,
+                         "braking": brake > 0, "brake_problem": brake_problem,
                          "last_target": cruise.last_target,
                          "front": any(in_focus(g, focus) for g in self.games)}
             if drive and cruise.active and cfg["write_log"] and now >= next_log:
                 next_log = now + 0.1
-                self._log(now, frame, cruise, throttle)
+                self._log(now, frame, cruise, throttle, game_brake)
 
     @staticmethod
-    def _use_own_pedals(frame, pedal, levels):
-        frame.pedal = pedal
-        if levels["brake_pedal"] is not None:
-            frame.brake = max(frame.brake, levels["brake_pedal"])
+    def _send(wanted, dt):
+        failed = None
+        for out, level in wanted:
+            try:
+                out.set(level, dt)
+            except OSError as problem:      # on the lock screen, for example
+                if level > 0:
+                    failed = problem        # otherwise it tries again to release the key
+        if failed:
+            raise failed
+
+    def _brake_problem(self, levels):
+        """Why it may not brake, although the option is on.
+
+        Without your brake pedal, it could not tell your braking from its own. Without your
+        throttle pedal, it could brake while you overtake.
+        """
+        for name, level in levels.items():
+            if self.cfg["braking"] and level is None:
+                return (f"\"{PEDALS[name]}\" is not connected, so the brakes are not used."
+                        if self.cfg[name] else f"Set \"{PEDALS[name]}\" to use the brakes.")
+        return ""
 
     def _problem(self, cruise, frame, reader, in_front, window_exists):
         """Turn off when the drive has ended. Return why it must wait, or ""."""
@@ -213,18 +247,19 @@ class Engine(threading.Thread):
                 cruise.change(1 if name == "faster" else -1)
                 self.player.play(FASTER if name == "faster" else SLOWER, "button")
 
-    def _log(self, now, frame, cruise, throttle):
+    def _log(self, now, frame, cruise, throttle, game_brake):
         if not self.log_file:
             self.log_file = LOG_FILE.open("w", newline="", encoding="utf-8")
             self.log = csv.writer(self.log_file)
             self.log.writerow(["time", "speed", "target", "reference", "throttle",
-                               "game_gas", "pedal", "driver", "gear"])
+                               "game_gas", "pedal", "driver", "gear", "brake", "game_brake"])
         self.log.writerow([f"{now:.2f}", f"{frame.speed:.1f}", cruise.target,
                            f"{cruise.reference:.1f}", f"{throttle:.3f}", f"{frame.gas:.3f}",
                            "" if frame.pedal is None else f"{frame.pedal:.3f}",
-                           int(cruise.driver), frame.gear - 1])
+                           int(cruise.driver), frame.gear - 1, f"{cruise.brake:.3f}",
+                           f"{game_brake:.3f}"])
 
-    # Learning: a pedal, "throttle_key", or the name of a button.
+    # Learning: a pedal, a key of the game, or the name of a button.
 
     def _axes(self):
         return {(d, a): self.sticks.axis(d, a) for d in self.sticks.ids
@@ -236,7 +271,7 @@ class Engine(threading.Thread):
             return
         self.sticks.poll()
         self.learning = {"what": what, "end": now + (5 if what in PEDALS else 15),
-                         "held": self.buttons.all_down(what != "throttle_key"),
+                         "held": self.buttons.all_down(what not in KEYS),
                          "start": self._axes(), "far": {}}
 
     def _learn(self, now):
@@ -257,12 +292,12 @@ class Engine(threading.Thread):
                           "pressed": job["far"][best]}
             self._learned(what, result)
             return
-        held = self.buttons.all_down(what != "throttle_key")
+        held = self.buttons.all_down(what not in KEYS)
         new = held - job["held"]
         job["held"] = held
         if new:
             source, index = sorted(new)[0]
-            if what == "throttle_key":
+            if what in KEYS:
                 self._learned(what, self.buttons.scancode(index))
             else:
                 self._learned(what, {"key": index} if source == "key"

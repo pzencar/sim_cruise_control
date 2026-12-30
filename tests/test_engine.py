@@ -70,11 +70,10 @@ class World:
                 return self.reader.last
 
         class FakeKey:
-            needs_focus = True
-
-            def __init__(self, cfg, _sticks):
-                self.pulser, self.down, self.level = Pulser(cfg["pulse_period_s"]), False, 0.0
-                world.output = self
+            def __init__(self, scan, period):
+                self.pulser, self.down, self.level = Pulser(period), False, 0.0
+                if scan == DEFAULTS["throttle_scancode"]:
+                    world.output = self
 
             def set(self, level, dt):
                 self.level, self.down = level, self.pulser.step(level, dt)
@@ -83,9 +82,10 @@ class World:
                 self.level, self.down = 0.0, False
 
         class FakeVJoy(FakeKey):
-            needs_focus = False
+            def __init__(self, cfg, _sticks):
+                super().__init__(cfg["throttle_scancode"], cfg["pulse_period_s"])
         self.fakes = {"Sticks": FakeSticks, "Buttons": FakeButtons, "GameWindow": FakeWindow,
-                      "Telemetry": FakeTelemetry, "KeyboardThrottle": FakeKey,
+                      "Telemetry": FakeTelemetry, "PulsedKey": FakeKey,
                       "VJoyThrottle": FakeVJoy}
 
 
@@ -349,6 +349,7 @@ class CheckboxTest(unittest.TestCase):
         for name, axis in (("pedal", "X"), ("brake_pedal", "Y")):
             window._finish_learning(name, {**PEDAL, "axis": axis})
             self.assertEqual(config.load_config()[0][name]["axis"], axis)
+        window._set_braking(True)
         window._finish_learning("brake_pedal", {**PEDAL, "axis": "X"})
         self.assertIn("My throttle pedal", window.note)
         self.assertEqual(window.cfg["brake_pedal"]["axis"], "Y")
@@ -364,6 +365,29 @@ class CheckboxTest(unittest.TestCase):
             window._clear(name)
         self.assertEqual([config.load_config()[0][name] for name in config.PEDALS], [None] * 2)
         self.assertEqual(window.labels["brake_pedal"]["text"], "not set")
+        window._set("brake_pedal", {**PEDAL, "axis": "X"})
+        window._set_braking(False)      # now it is hidden, so it must not be in the way
+        window._finish_learning("pedal", PEDAL)
+        self.assertEqual((window.cfg["pedal"], window.cfg["brake_pedal"]), (PEDAL, None))
+        window.close()
+
+    def test_brake_settings_are_visible_only_with_braking(self):
+        window = self.open()
+        for on in (False, True, False):
+            window._set_braking(on)
+            for label in (window.labels["brake_pedal"], window.boxes["max_brake"]):
+                self.assertEqual(bool(label.grid_info()), on)
+            self.assertEqual(config.load_config()[0]["braking"], on)
+        window.close()
+
+    def test_throttle_and_brake_need_different_keys(self):
+        window = self.open()
+        window._finish_learning("brake_key", 0x20)
+        window._finish_learning("throttle_key", 0x20)
+        self.assertIn("different keys", window.note)
+        window._finish_learning("brake_key", 0x11)
+        self.assertEqual((window.cfg["throttle_scancode"], window.cfg["brake_scancode"]),
+                         (0x11, 0x20))
         window.close()
 
     def test_the_checkbox_covers_every_sound(self):

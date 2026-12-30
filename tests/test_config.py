@@ -64,6 +64,24 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(self.config({"pedal": pedal, "clutch_pedal": old}),
                              ({**DEFAULTS, "pedal": pedal}, ""))
 
+    def test_braking_settings(self):
+        good = {"braking": True, "brake_margin_kmh": 5, "decel_kmh_s": 10, "max_brake": 0.6,
+                "brake_kp": 0.1, "brake_scancode": 0xE050}
+        self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
+        cfg, problem = self.config({"braking": 1, "max_brake": 1, "brake_scancode": 0})
+        self.assertEqual(cfg, {**DEFAULTS, "max_brake": 0.6})
+        for name in ("braking", "max_brake", "brake_scancode"):
+            self.assertIn(name, problem)
+        self.assertFalse(DEFAULTS["braking"])
+
+    def test_one_key_is_never_used_for_both(self):
+        cfg, problem = self.config({"throttle_scancode": 0x1F})     # from an older version
+        self.assertEqual((cfg["throttle_scancode"], cfg["brake_scancode"], problem),
+                         (0x1F, 0x11, ""))
+        cfg, problem = self.config({"throttle_scancode": 0x20, "brake_scancode": 0x20})
+        self.assertEqual((cfg["throttle_scancode"], cfg["brake_scancode"]), (0x20, 0x1F))
+        self.assertIn("brake_scancode", problem)
+
     def test_save_and_load(self):
         cfg = {**DEFAULTS, "notice_accepted": True, "kp": 0.1}
         app.save_config(cfg)

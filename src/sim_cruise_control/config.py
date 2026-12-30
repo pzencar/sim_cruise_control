@@ -19,10 +19,12 @@ GAMES_FILE = HERE / "games.json"
 DEFAULTS = {
     "output": "keyboard",        # "keyboard" or "vjoy"
     "throttle_scancode": 0x11,   # W. Extended keys have 0xE000 added
+    "brake_scancode": 0x1F,      # S
     "pulse_period_s": 0.12,      # keyboard mode: length of one on/off cycle
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
-    "brake_pedal": None,         # the same for the brake. None = use the value of the game
+    "brake_pedal": None,         # the same for the brake, used only with "braking"
+    "braking": False,            # slow down with the brakes
     "clutch_action": "pause",    # "pause" or "cancel"
     "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
     "sounds": True,
@@ -48,6 +50,10 @@ DEFAULTS = {
     "max_throttle": 0.8,
     "kp": 0.06,                  # throttle per km/h of error
     "ki": 0.025,                 # throttle per km/h of error, per second
+    "brake_margin_kmh": 3.0,     # it brakes when the car is this much too fast
+    "decel_kmh_s": 7.0,          # how fast it slows down to a new target
+    "max_brake": 0.3,
+    "brake_kp": 0.04,            # brake per km/h of error
     "brake_cancel": 0.03,
     "handbrake_cancel": 0.10,
     "clutch_released": 0.90,     # 1.0 = pedal up
@@ -55,6 +61,11 @@ DEFAULTS = {
 }
 
 PEDALS = {"pedal": "My throttle pedal", "brake_pedal": "My brake pedal"}
+
+KEYS = {        # name while learning: (setting, text)
+    "throttle_key": ("throttle_scancode", "Throttle key in the game"),
+    "brake_key": ("brake_scancode", "Brake key in the game"),
+}
 
 CHOICES = {
     "clutch_action": ("When I press the clutch", {
@@ -72,9 +83,16 @@ NUMBERS = {     # name: (text, lowest, highest, step)
     "max_throttle": ("Most throttle it may use (0 to 1)", 0.2, 1, 0.05),
 }
 
+BRAKING = {
+    "brake_margin_kmh": ("Start braking above target by (km/h)", 3, 20, 1),
+    "decel_kmh_s": ("Slowing down (km/h per second)", 2, 20, 1),
+    "max_brake": ("Most brake it may use (0 to 1)", 0.05, 0.6, 0.05),
+}
+
 TUNING = {
     "kp": ("Reaction strength", 0.01, 0.3, 0.01),
     "ki": ("Slow correction", 0.0, 0.2, 0.005),
+    "brake_kp": ("Brake strength", 0.01, 0.2, 0.01),
     "pulse_period_s": ("Key pulse length (seconds)", 0.04, 0.4, 0.01),
     "brake_cancel": ("Brake that turns it off (0 to 1)", 0.01, 0.5, 0.01),
 }
@@ -85,7 +103,7 @@ OVERLAY = {
 }
 
 LIMITS = {      # also for cruise_config.json, which people edit by hand
-    **{name: spec[1:3] for name, spec in {**NUMBERS, **TUNING, **OVERLAY}.items()},
+    **{name: spec[1:3] for name, spec in {**NUMBERS, **BRAKING, **TUNING, **OVERLAY}.items()},
     "vjoy_device": (1, 16), "handbrake_cancel": (0.01, 1),
     "clutch_released": (0.5, 0.99), "pause_limit_s": (0.5, 20),
 }
@@ -128,7 +146,7 @@ def fix_setting(name, value):
         return value
     if isinstance(DEFAULTS[name], bool) and isinstance(value, bool):
         return value
-    if name == "throttle_scancode" and is_whole(value, 1, 0xE1FF):
+    if name in ("throttle_scancode", "brake_scancode") and is_whole(value, 1, 0xE1FF):
         if value & 0xFF and value >> 8 in (0, 0xE0, 0xE1):
             return value
     if name in ("overlay_x", "overlay_y"):
@@ -179,6 +197,11 @@ def clean_config(saved):
     if same_axis(cfg, "brake_pedal", cfg["brake_pedal"]):
         cfg["brake_pedal"] = None
         wrong.append("brake_pedal")
+    if cfg["brake_scancode"] == cfg["throttle_scancode"]:       # never one key for both
+        if "brake_scancode" in saved:
+            wrong.append("brake_scancode")
+        cfg["brake_scancode"] = next(DEFAULTS[k] for k in ("brake_scancode", "throttle_scancode")
+                                     if DEFAULTS[k] != cfg["throttle_scancode"])
     return cfg, wrong
 
 

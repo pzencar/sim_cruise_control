@@ -1,10 +1,11 @@
 """The window, and the start of the app."""
 import ctypes as C
 import sys
+from contextlib import contextmanager
 
 from . import APP_NAME, __version__
-from .config import (CHOICES, NUMBERS, OVERLAY, PEDALS, TUNING, load_config, same_axis,
-                     save_config)
+from .config import (BRAKING, CHOICES, KEYS, NUMBERS, OVERLAY, PEDALS, TUNING, load_config,
+                     same_axis, save_config)
 from .devices import button_name, key_name
 from .engine import Engine, keep_timer_accurate
 from .games import load_games
@@ -32,6 +33,7 @@ class App:
         self.tk, self.ttk = tk, ttk
         self.root, self.cfg = root, cfg
         self.labels, self.checks, self.boxes = {}, {}, {}
+        self.brake_rows = []        # shown only while the brakes are used
         self.waiting = None
         self.note = ""
         self.problem = problem      # stays visible until the app is closed
@@ -69,12 +71,17 @@ class App:
 
         for name, text in BUTTON_TEXT.items():
             self._learn_row(controls, name, text)
-        for name, text in PEDALS.items():
-            self._learn_row(controls, name, text)
+        self._learn_row(controls, "pedal", PEDALS["pedal"])
+        with self._brake_rows(controls):
+            self._learn_row(controls, "brake_pedal", PEDALS["brake_pedal"])
         for name in ("clutch_action", "pedal_action"):
             self._choice_row(behaviour, name)
         for name, spec in NUMBERS.items():
             self._number_row(behaviour, name, spec)
+        self._check_row(behaviour, "braking", "Slow down with the brakes", self._set_braking)
+        with self._brake_rows(behaviour):
+            for name, spec in BRAKING.items():
+                self._number_row(behaviour, name, spec)
         self._check_row(behaviour, "sounds", "Play sounds", self._set_sounds)
         self._check_row(overlay, "overlay", "Show overlay", self._show_overlay)
         self._check_row(overlay, "overlay_locked", "Lock position (mouse clicks go to the game)")
@@ -88,25 +95,40 @@ class App:
         ttk.Button(overlay, text="Reset position", command=self._reset_overlay).grid(
             columnspan=3, sticky="w", pady=(8, 0))
         self._choice_row(advanced, "output")
-        self._learn_row(advanced, "throttle_key", "Throttle key in the game")
+        for key, (_, text) in KEYS.items():
+            self._learn_row(advanced, key, text)
         for name, spec in TUNING.items():
             self._number_row(advanced, name, spec)
         self._check_row(advanced, "write_log", "Write cruise_log.csv for tuning")
         row = ttk.Frame(advanced)
         row.grid(columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Button(row, text="Press throttle in 5 s (to bind it in the game)",
-                   command=self._push).pack(side="left")
+        ttk.Button(row, text="Press throttle in 5 s",
+                   command=lambda: self._push("throttle_key")).pack(side="left")
+        ttk.Button(row, text="Press brake in 5 s",
+                   command=lambda: self._push("brake_key")).pack(side="left", padx=(6, 0))
         ttk.Button(row, text="Find devices again",
                    command=lambda: self.engine.ask("rescan")).pack(side="left", padx=6)
         ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left")
         self.sound_note = ttk.Label(advanced, foreground="#666666")
         self.sound_note.grid(columnspan=3, sticky="w", pady=(8, 0))
 
+        self._show_brake_rows()
         self._show_names()
         self.engine.start()
         self.watcher.start()
         self._show_overlay(cfg["overlay"], save=False)
         self._refresh()
+
+    @contextmanager
+    def _brake_rows(self, tab):
+        """Rows that are made inside of this are for the brakes."""
+        before = tab.grid_slaves()
+        yield
+        self.brake_rows += [w for w in tab.grid_slaves() if w not in before]
+
+    def _show_brake_rows(self):
+        for widget in self.brake_rows:
+            widget.grid() if self.cfg["braking"] else widget.grid_remove()
 
     def _row(self, tab, text):
         row = tab.grid_size()[1]
@@ -181,6 +203,11 @@ class App:
         if not on:
             self.engine.player.silence()
 
+    def _set_braking(self, on):
+        self._set("braking", on)
+        self._show_brake_rows()
+        self.engine.ask("output")       # releases both keys and turns cruise control off
+
     def _test_sound(self):
         self.engine.player.play(TEST, "Test sound button")
         self.note = "" if self.cfg["sounds"] else "\"Play sounds\" is off, so there is no sound."
@@ -210,9 +237,9 @@ class App:
             self._set("overlay_size", self.cfg["overlay_size"])
             self.boxes["overlay_size"].set(f"{self.cfg['overlay_size']:g}")
 
-    def _push(self):
-        self.note = "Go to the game's control settings now. Throttle is sent after 5 seconds."
-        self.engine.ask("push")
+    def _push(self, key):
+        self.note = "Go to the game's control settings now. The key is pressed after 5 seconds."
+        self.engine.ask("push", key)
 
     def _learn(self, name):
         self._show_names()
@@ -220,7 +247,7 @@ class App:
         self.root.focus_set()       # so that Space does not press "Change" again
         self.labels[name].configure(text="Press firmly, then release..." if name == "brake_pedal"
                                     else "Press it fully, then release..." if name in PEDALS
-                                    else "Press a key..." if name == "throttle_key"
+                                    else "Press a key..." if name in KEYS
                                     else "Press a button or key...")
         self.note = ("Start with your foot off. You have 5 seconds. Do not move the wheel "
                      "or other pedals." if name in PEDALS else "")
@@ -243,20 +270,27 @@ class App:
             self.labels[name].configure(
                 text=f"Device {pedal['device'].split('#')[0]}: axis {pedal['axis']}"
                 if pedal else "not set")
-        self.labels["throttle_key"].configure(text=key_name(self.cfg["throttle_scancode"]))
+        for key, (setting, _) in KEYS.items():
+            self.labels[key].configure(text=key_name(self.cfg[setting]))
 
     def _finish_learning(self, name, result):
         if name == self.waiting:
             self.waiting = None
+        if (name == "pedal" and not self.cfg["braking"]
+                and same_axis(self.cfg, name, result) == "brake_pedal"):
+            self._set("brake_pedal", None)      # an old setting that is not visible now
         if not result:
             self.note = "Nothing was detected, so the old setting stays."
         elif name in PEDALS and same_axis(self.cfg, name, result):
             other = PEDALS[same_axis(self.cfg, name, result)]
             self.note = f"\"{other}\" already uses this axis, so the old setting stays."
+        elif name in KEYS and any(result == self.cfg[setting] for key, (setting, _) in
+                                  KEYS.items() if key != name):
+            self.note = "The throttle and the brake need different keys, so the old one stays."
         elif name in BUTTON_TEXT:
             self._set("buttons", {**self.cfg["buttons"], name: result})
         else:
-            self._set(name if name in PEDALS else "throttle_scancode", result)
+            self._set(name if name in PEDALS else KEYS[name][0], result)
             self.engine.ask("output")
         if not self.waiting:
             self._show_names()
@@ -282,16 +316,16 @@ class App:
             parts.append(f"Speed {v['speed']:.0f} km/h")
         parts.append(f"{v['devices']} USB devices")
         for name, text in (("pedal", "Throttle"), ("brake_pedal", "Brake")):
-            if self.cfg[name]:
+            if self.cfg[name] and (name == "pedal" or self.cfg["braking"]):
                 level = v["levels"].get(name)
                 parts.append(f"{text} not connected" if level is None else
                              f"{text} {level * 100:.0f}%")
         if v["message"]:
             parts.append(v["message"])
         hint = self.engine.error or self.note
-        if not hint and not self.cfg["pedal"]:
+        if not hint and not self.cfg["pedal"] and not v["brake_problem"]:
             hint = "Set \"My throttle pedal\" below, so your pedal can take over."
-        lines = ["   |   ".join(parts), hint, self.problem,
+        lines = ["   |   ".join(parts), hint, v["brake_problem"], self.problem,
                  self.overlay.error if self.overlay else ""]
         if v["game"]:
             name = v["game"]["name"] + ("" if v["game"]["tested"] else " (untested)")

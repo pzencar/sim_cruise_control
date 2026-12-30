@@ -66,16 +66,14 @@ class Input(C.Structure):
     _fields_ = [("type", C.c_uint32), ("u", InputUnion)]
 
 
-class KeyboardThrottle:
-    """Pulses the game's keyboard throttle key."""
+class PulsedKey:
+    """Pulses a key of the game, given as a scan code."""
 
-    needs_focus = True
-
-    def __init__(self, cfg, _sticks):
+    def __init__(self, scan, period):
         self.u = C.WinDLL("user32", use_last_error=True)
         self.u.SendInput.argtypes = [C.c_uint32, C.c_void_p, C.c_int]
-        self.scan = cfg["throttle_scancode"]
-        self.pulser = Pulser(cfg["pulse_period_s"])
+        self.scan = scan
+        self.pulser = Pulser(period)
         self.down = False
 
     def _send(self, down):
@@ -99,8 +97,6 @@ class KeyboardThrottle:
 
 class VJoyThrottle:
     """A virtual pedal: the larger of your real throttle and the cruise throttle."""
-
-    needs_focus = False
 
     def __init__(self, cfg, sticks):
         # A fixed place on purpose: a shared config file must not be able to load a DLL.

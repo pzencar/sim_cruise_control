@@ -5,7 +5,7 @@ from sim_cruise_control.drawing import size_at
 from sim_cruise_control.overlay import Display, find_position, fit, is_wanted
 
 VIEW = {"active": False, "message": "", "speed": 118.4, "target": 120.0, "last_target": 0.0,
-        "paused": False, "driver": False, "front": True}
+        "paused": False, "driver": False, "front": True, "braking": False}
 MAIN = (0, 0, 1920, 1080)
 LEFT = (-2560, -200, 0, 1240)       # a second monitor with negative coordinates
 SIZE = (200, 100)
@@ -23,6 +23,7 @@ class DisplayTest(unittest.TestCase):
         self.assertEqual((on.state, on.label, on.target, on.speed, on.dim),
                          ("on", "ON", "120", "118", False))
         self.assertEqual(self.look(active=True, driver=True).label, "PEDAL")
+        self.assertEqual(self.look(active=True, braking=True).label, "BRAKING")
         self.assertEqual(self.look(active=True, paused=True).label, "PAUSED")
         self.assertEqual(self.look(active=True, paused=True, driver=True).label, "PAUSED")
 

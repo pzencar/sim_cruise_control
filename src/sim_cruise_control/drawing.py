@@ -6,7 +6,8 @@ WIDTH, HEIGHT = 196, 128        # at 100 percent
 PANEL = (6, 6, 184, 84)         # x, y, width, height
 RADIUS = 14
 
-COLOURS = {"on": 0x3DDC84, "pedal": 0x58B0FF, "paused": 0xFFB52E, "off": 0xE2E6EA}
+COLOURS = {"on": 0x3DDC84, "pedal": 0x58B0FF, "braking": 0xFF6A5A,
+           "paused": 0xFFB52E, "off": 0xE2E6EA}
 WHITE = 0xFFFFFF
 SHADOW = ((7.0, 0x26), (4.6, 0x48), (2.6, 0x90))     # width and strength, from soft to dark
 
