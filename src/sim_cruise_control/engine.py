@@ -1,0 +1,235 @@
+"""The control loop, in its own thread."""
+import atexit
+import csv
+import ctypes as C
+import queue
+import threading
+import time
+
+from .config import LOG_FILE
+from .control import Cruise
+from .devices import Buttons, GameWindow, KeyboardThrottle, Sticks, VJoyThrottle
+from .games import Telemetry, in_focus
+
+
+def beep(*tones):
+    def play():
+        import winsound
+        for hz, ms in tones:
+            winsound.Beep(hz, ms)
+    threading.Thread(target=play, daemon=True).start()
+
+
+def keep_timer_accurate():
+    """Windows 11 slows down apps whose window is hidden, for example behind the game."""
+    class State(C.Structure):
+        _fields_ = [("version", C.c_uint32), ("control", C.c_uint32), ("state", C.c_uint32)]
+    k = C.WinDLL("kernel32")
+    k.GetCurrentProcess.restype = C.c_void_p
+    k.SetProcessInformation.argtypes = [C.c_void_p, C.c_int, C.c_void_p, C.c_uint32]
+    for control in (0x1, 0x4):      # execution speed, timer resolution
+        state = State(1, control, 0)
+        k.SetProcessInformation(k.GetCurrentProcess(), 4, C.byref(state), C.sizeof(state))
+    C.WinDLL("winmm").timeBeginPeriod(1)
+
+
+class Engine(threading.Thread):
+    """Owns the devices and the throttle. The window talks to it with `ask`."""
+
+    def __init__(self, cfg, games):
+        super().__init__(daemon=True)
+        self.cfg, self.games = cfg, games
+        self.requests = queue.Queue()
+        self.results = queue.Queue()        # (kind, value) for the window
+        self.stopping = threading.Event()
+        self.view = {"speed": None, "active": False, "target": 0, "driver": False,
+                     "throttle": 0.0, "message": "", "pedal": None, "devices": 0,
+                     "game": None, "seen": False}
+        self.error = ""
+        self.learning = None
+
+    def ask(self, kind, value=None):
+        self.requests.put((kind, value))
+
+    def start(self):
+        super().start()
+        atexit.register(self.stop)      # releases the throttle, also after an error
+
+    def stop(self):
+        self.stopping.set()
+        self.join(2)
+
+    def run(self):
+        self.out = None
+        self.log_file = None
+        try:
+            self._loop()
+        except Exception as problem:
+            self.error = f"Stopped: {problem}. Restart the app."
+            self.view = {**self.view, "speed": None, "active": False}
+        finally:
+            self._close_output()
+            if self.log_file:
+                self.log_file.close()
+
+    def _close_output(self):
+        if self.out:
+            try:
+                self.out.close()
+            except OSError:
+                pass
+            self.out = None
+
+    def _open_output(self):
+        self._close_output()
+        self.error = ""
+        try:
+            kind = VJoyThrottle if self.cfg["output"] == "vjoy" else KeyboardThrottle
+            self.out = kind(self.cfg, self.sticks)
+        except (RuntimeError, OSError) as problem:
+            self.error = str(problem)
+
+    def _rescan(self):
+        self.sticks = Sticks()
+        self.buttons = Buttons(self.cfg, self.sticks)
+        self._open_output()
+
+    def _loop(self):
+        cfg = self.cfg
+        self._rescan()
+        telemetry, window, cruise = Telemetry(self.games), GameWindow(), Cruise(cfg)
+        last = time.perf_counter()
+        next_log = push_from = push_until = 0.0
+        was_active = False
+        game = None
+        while not self.stopping.is_set():
+            time.sleep(0.005)
+            now = time.perf_counter()
+            dt, last = min(now - last, 0.1), now
+            while not self.requests.empty():
+                kind, value = self.requests.get()
+                cruise.cancel("settings changed")
+                if kind == "rescan":
+                    self._rescan()
+                elif kind == "output":
+                    self._open_output()
+                elif kind == "push":        # for binding the throttle in the game
+                    push_from, push_until = now + 5, now + 6.5
+                elif kind == "learn":
+                    self._start_learning(value, now)
+
+            self.sticks.poll()
+            pedal = self.sticks.pedal(cfg["pedal"]) if cfg["pedal"] else None
+            focus = window.current()
+            frame = telemetry.read(focus)
+            if telemetry.game is not game:
+                game = telemetry.game
+                cruise.cancel("no game data" if game is None else "another game")
+            presses = self.buttons.pressed(now)
+            if self.learning:
+                self._learn(now)
+                presses = []
+            if frame is None:
+                cruise.cancel("no game data")
+            elif not in_focus(game, focus):
+                cruise.cancel("game not in focus")
+            else:
+                frame.pedal = pedal
+                self._handle(cruise, frame, presses)
+            throttle = cruise.step(frame, dt) if frame else 0.0
+            if push_from <= now < push_until:
+                throttle = 1.0
+            if self.out:
+                self.out.set(throttle, dt)
+            else:
+                cruise.cancel("no throttle output")
+
+            if cruise.active != was_active:
+                was_active = cruise.active
+                self._sound(*(((700, 80), (1050, 120)) if was_active
+                              else ((1050, 80), (600, 160))))
+            self.view = {"speed": frame.speed if frame else None, "active": cruise.active,
+                         "target": cruise.target, "driver": cruise.driver,
+                         "throttle": throttle, "message": cruise.message,
+                         "pedal": pedal, "devices": len(self.sticks.ids),
+                         "game": game, "seen": bool(game and telemetry.reader.seen)}
+            if cruise.active and cfg["write_log"] and now >= next_log:
+                next_log = now + 0.1
+                self._log(now, frame, cruise, throttle)
+
+    def _sound(self, *tones):
+        if self.cfg["sounds"]:
+            beep(*tones)
+
+    def _handle(self, cruise, frame, presses):
+        for name in presses:
+            if name == "toggle" and cruise.active:
+                cruise.cancel("button")
+            elif name == "toggle":
+                cruise.engage(frame)
+            elif name == "resume" and not cruise.active and cruise.last_target:
+                cruise.engage(frame, cruise.last_target)
+            elif name in ("faster", "slower") and cruise.active:
+                cruise.change(1 if name == "faster" else -1)
+                self._sound((900 if name == "faster" else 700, 40))
+
+    def _log(self, now, frame, cruise, throttle):
+        if not self.log_file:
+            self.log_file = LOG_FILE.open("w", newline="", encoding="utf-8")
+            self.log = csv.writer(self.log_file)
+            self.log.writerow(["time", "speed", "target", "reference", "throttle",
+                               "game_gas", "pedal", "driver", "gear"])
+        self.log.writerow([f"{now:.2f}", f"{frame.speed:.1f}", cruise.target,
+                           f"{cruise.reference:.1f}", f"{throttle:.3f}", f"{frame.gas:.3f}",
+                           "" if frame.pedal is None else f"{frame.pedal:.3f}",
+                           int(cruise.driver), frame.gear - 1])
+
+    # Learning: "pedal", "throttle_key", or the name of a button.
+
+    def _axes(self):
+        return {(d, a): self.sticks.axis(d, a) for d in self.sticks.ids
+                for a in self.sticks.AXES if self.sticks.axis(d, a) is not None}
+
+    def _start_learning(self, what, now):
+        if what is None:
+            self.learning = None
+            return
+        self.sticks.poll()
+        self.learning = {"what": what, "end": now + (5 if what == "pedal" else 15),
+                         "held": self.buttons.all_down(what != "throttle_key"),
+                         "start": self._axes(), "far": {}}
+
+    def _learn(self, now):
+        job = self.learning
+        what = job["what"]
+        if what == "pedal":
+            for key, value in self._axes().items():
+                start = job["start"].get(key, value)
+                if abs(value - start) > abs(job["far"].get(key, start) - start):
+                    job["far"][key] = value
+            if now < job["end"]:
+                return
+            moves = {k: abs(v - job["start"][k]) for k, v in job["far"].items()}
+            result = None
+            if moves and max(moves.values()) > 10000:
+                device, axis = best = max(moves, key=moves.get)
+                result = {"device": device, "axis": axis, "released": job["start"][best],
+                          "pressed": job["far"][best]}
+            self._learned(what, result)
+            return
+        held = self.buttons.all_down(what != "throttle_key")
+        new = held - job["held"]
+        job["held"] = held
+        if new:
+            source, index = sorted(new)[0]
+            if what == "throttle_key":
+                self._learned(what, self.buttons.scancode(index))
+            else:
+                self._learned(what, {"key": index} if source == "key"
+                              else {"device": source, "button": index})
+        elif now > job["end"]:
+            self._learned(what, None)
+
+    def _learned(self, what, result):
+        self.learning = None
+        self.results.put((what, result))

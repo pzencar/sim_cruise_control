@@ -1,0 +1,178 @@
+"""Settings: where they are saved, their limits, and repair of damaged files."""
+import json
+import math
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from .devices import Sticks
+
+# Next to the .exe, or in the current folder when it runs from source.
+HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
+
+CONFIG_FILE = HERE / "cruise_config.json"
+BROKEN_FILE = HERE / "cruise_config.broken.json"
+LOG_FILE = HERE / "cruise_log.csv"
+GAMES_FILE = HERE / "games.json"
+
+DEFAULTS = {
+    "output": "keyboard",        # "keyboard" or "vjoy"
+    "throttle_scancode": 0x11,   # W. Extended keys have 0xE000 added
+    "pulse_period_s": 0.12,      # keyboard mode: length of one on/off cycle
+    "vjoy_device": 1,            # vJoy X axis is used
+    "pedal": None,               # your real throttle, learned in the window
+    "clutch_action": "pause",    # "pause" or "cancel"
+    "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
+    "sounds": True,
+    "write_log": False,
+    "notice_accepted": False,
+    "buttons": {
+        "toggle": {"key": 0x75},  # F6
+        "slower": {"key": 0x76},  # F7
+        "faster": {"key": 0x77},  # F8
+        "resume": {"key": 0x74},  # F5
+    },
+    "step_kmh": 5,
+    "min_speed_kmh": 30,
+    "max_speed_kmh": 250,
+    "accel_kmh_s": 7.0,          # how fast it speeds up to a new target
+    "max_throttle": 0.8,
+    "kp": 0.06,                  # throttle per km/h of error
+    "ki": 0.025,                 # throttle per km/h of error, per second
+    "brake_cancel": 0.03,
+    "handbrake_cancel": 0.10,
+    "clutch_released": 0.90,     # 1.0 = pedal up
+    "pause_limit_s": 4.0,        # longest clutch/neutral time before it cancels
+}
+
+CHOICES = {
+    "clutch_action": ("When I press the clutch", {
+        "pause": "Pause, then continue", "cancel": "Turn cruise control off"}),
+    "pedal_action": ("When I press the throttle", {
+        "override": "Speed up, then continue", "cancel": "Turn cruise control off"}),
+    "output": ("Send throttle with", {"keyboard": "Keyboard key", "vjoy": "vJoy pedal"}),
+}
+
+NUMBERS = {     # name: (text, lowest, highest, step)
+    "step_kmh": ("Speed step (km/h)", 1, 50, 1),
+    "min_speed_kmh": ("Lowest speed (km/h)", 10, 100, 5),
+    "max_speed_kmh": ("Highest speed (km/h)", 50, 400, 10),
+    "accel_kmh_s": ("Acceleration (km/h per second)", 1, 30, 1),
+    "max_throttle": ("Most throttle it may use (0 to 1)", 0.2, 1, 0.05),
+}
+
+TUNING = {
+    "kp": ("Reaction strength", 0.01, 0.3, 0.01),
+    "ki": ("Slow correction", 0.0, 0.2, 0.005),
+    "pulse_period_s": ("Key pulse length (seconds)", 0.04, 0.4, 0.01),
+    "brake_cancel": ("Brake that turns it off (0 to 1)", 0.01, 0.5, 0.01),
+}
+
+LIMITS = {      # also for cruise_config.json, which people edit by hand
+    **{name: spec[1:3] for name, spec in {**NUMBERS, **TUNING}.items()},
+    "vjoy_device": (1, 16), "handbrake_cancel": (0.01, 1),
+    "clutch_released": (0.5, 0.99), "pause_limit_s": (0.5, 20),
+}
+
+
+def is_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:       # a whole number with hundreds of digits
+        return False
+
+
+def is_whole(value, low, high):
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def is_device(name):
+    return isinstance(name, str) and re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}#\d{1,2}", name)
+
+
+def fix_button(b):
+    if b is None:
+        return None
+    if isinstance(b, dict) and is_whole(b.get("key"), 1, 254):
+        return {"key": b["key"]}
+    if isinstance(b, dict) and is_device(b.get("device")) and is_whole(b.get("button"), 0, 31):
+        return {"device": b["device"], "button": b["button"]}
+    raise ValueError
+
+
+def fix_setting(name, value):
+    """Return a safe value, or raise ValueError when nothing can be kept."""
+    if name in LIMITS and is_number(value):
+        low, high = LIMITS[name]
+        value = min(high, max(low, value))
+        return int(value) if name == "vjoy_device" else value
+    if name in CHOICES and isinstance(value, str) and value in CHOICES[name][1]:
+        return value
+    if isinstance(DEFAULTS[name], bool) and isinstance(value, bool):
+        return value
+    if name == "throttle_scancode" and is_whole(value, 1, 0xE1FF):
+        if value & 0xFF and value >> 8 in (0, 0xE0, 0xE1):
+            return value
+    if name == "pedal":
+        if value is None:
+            return None
+        if (isinstance(value, dict) and is_device(value.get("device"))
+                and value.get("axis") in list(Sticks.AXES)
+                and all(is_whole(value.get(k), 0, 65535) for k in ("released", "pressed"))
+                and abs(value["pressed"] - value["released"]) > 1000):
+            return {k: value[k] for k in ("device", "axis", "released", "pressed")}
+    raise ValueError
+
+
+def clean_config(saved):
+    """Return (config, names of settings that were wrong). Unknown settings are ignored."""
+    cfg = json.loads(json.dumps(DEFAULTS))
+    wrong = []
+    buttons = saved.get("buttons", {})
+    if not isinstance(buttons, dict):
+        buttons = {}
+        wrong.append("buttons")
+    for part, values, fix in (
+            (cfg, {k: v for k, v in saved.items() if k != "buttons"}, fix_setting),
+            (cfg["buttons"], buttons, lambda _name, b: fix_button(b))):
+        for name, value in values.items():
+            if name not in part:
+                continue
+            try:
+                part[name] = fix(name, value)
+                if part[name] != value:
+                    wrong.append(name)
+            except ValueError:
+                wrong.append(name)
+    return cfg, wrong
+
+
+def load_config():
+    """Return (config, problem). A damaged file never stops the app."""
+    try:
+        saved = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+        if not isinstance(saved, dict):
+            raise ValueError
+    except FileNotFoundError:
+        return clean_config({})[0], ""
+    except OSError as problem:
+        return clean_config({})[0], f"Could not read cruise_config.json: {problem}"
+    except (ValueError, RecursionError):
+        problem = "cruise_config.json was damaged, so the default settings are used."
+        try:
+            shutil.copyfile(CONFIG_FILE, BROKEN_FILE)
+            problem += f" The old file is kept as {BROKEN_FILE.name}."
+        except OSError:
+            pass
+        return clean_config({})[0], problem
+    cfg, wrong = clean_config(saved)
+    return cfg, f"Corrected wrong settings: {', '.join(wrong)}." if wrong else ""
+
+
+def save_config(cfg):
+    temporary = CONFIG_FILE.with_suffix(".tmp")
+    temporary.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    temporary.replace(CONFIG_FILE)

@@ -1,0 +1,17 @@
+# Generated
+.venv/
+build/
+dist/
+release/
+__pycache__/
+*.egg-info/
+*.exe
+*.spec
+
+# Personal settings
+cruise_config.json
+cruise_config.broken.json
+cruise_config.tmp
+cruise_log.csv
+games.json
+backup-*/

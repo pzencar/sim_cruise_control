@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Example Driving Game",
+    "exe": ["examplegame.exe"],
+    "physics": "Local\\examplegame_physics",
+    "graphics": "Local\\examplegame_graphics",
+    "fields": {
+      "packet_id": ["physics", 0, "i"],
+      "gas": ["physics", 4, "f"],
+      "brake": ["physics", 8, "f"],
+      "gear": ["physics", 16, "i"],
+      "speed": ["physics", 28, "f"],
+      "clutch": ["physics", 364, "f"],
+      "status": ["graphics", 4, "i"]
+    },
+    "live": 2,
+    "clutch_up": null,
+    "tested": false
+  }
+]

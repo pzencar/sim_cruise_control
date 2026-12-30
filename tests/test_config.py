@@ -1,0 +1,78 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from sim_cruise_control import config as app
+from sim_cruise_control.config import DEFAULTS
+
+
+class ConfigTest(unittest.TestCase):
+    """Uses a temporary folder in place of the real one."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name in ("CONFIG_FILE", "BROKEN_FILE"):
+            patch = mock.patch.object(app, name, Path(folder.name) / name)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def config(self, content):
+        text = content if isinstance(content, str) else json.dumps(content)
+        app.CONFIG_FILE.write_text(text, encoding="utf-8")
+        return app.load_config()
+
+    def test_first_start(self):
+        self.assertEqual(app.load_config(), (DEFAULTS, ""))
+        self.assertFalse(DEFAULTS["notice_accepted"])
+
+    def test_old_config_still_works(self):
+        old = json.loads(json.dumps(DEFAULTS))
+        del old["notice_accepted"]
+        old["vjoy_dll"] = "C:\\evil.dll"
+        old["pedal"] = {"device": "044f:b371#0", "axis": "Z", "released": 65535, "pressed": 0}
+        old["buttons"]["toggle"] = {"device": "1234:abcd#1", "button": 31}
+        old["buttons"]["resume"] = None
+        old["step_kmh"] = 10.0
+        cfg, problem = self.config(old)
+        self.assertEqual(problem, "")
+        self.assertNotIn("vjoy_dll", cfg)
+        del old["vjoy_dll"]
+        self.assertEqual(cfg, {**old, "notice_accepted": False})
+
+    def test_save_and_load(self):
+        cfg = {**DEFAULTS, "notice_accepted": True, "kp": 0.1}
+        app.save_config(cfg)
+        self.assertEqual(app.load_config(), (cfg, ""))
+
+    def test_wrong_values_are_repaired(self):
+        cfg, problem = self.config(
+            '{"kp": 99, "ki": NaN, "step_kmh": "5", "max_throttle": -1, "brake_cancel": 1e999,'
+            ' "output": ["vjoy"], "clutch_action": "x", "sounds": 1, "vjoy_device": 1.5,'
+            ' "min_speed_kmh": 1' + "0" * 400 + ', "pedal": {"device": 5}, "accel_kmh_s": 9,'
+            ' "throttle_scancode": 256, "buttons": {"toggle": {"key": "F6"}, "faster":'
+            ' {"device": "044f:b371#0", "button": 40}, "slower": {"key": 65}, "x": 1}}')
+        self.assertEqual(cfg, {**DEFAULTS, "kp": 0.3, "max_throttle": 0.2, "accel_kmh_s": 9,
+                               "buttons": {**DEFAULTS["buttons"], "slower": {"key": 65}}})
+        for name in ("kp", "ki", "output", "pedal", "toggle", "faster"):
+            self.assertIn(name, problem)
+        self.assertEqual(self.config({"pedal": {"device": "044f:b371#0", "axis": "X",
+                                                "released": 9, "pressed": 9}})[0], DEFAULTS)
+        self.assertEqual(self.config({"buttons": 3})[0], DEFAULTS)
+
+    def test_unreadable_config_is_kept(self):
+        for content in ("{oops", "", "[1]", "null", "[" * 100000):
+            cfg, problem = self.config(content)
+            self.assertEqual(cfg, DEFAULTS)
+            self.assertIn("damaged", problem)
+            self.assertEqual(app.BROKEN_FILE.read_text(encoding="utf-8"), content)
+
+    def test_defaults_are_inside_the_limits(self):
+        for name, (low, high) in app.LIMITS.items():
+            self.assertTrue(low <= DEFAULTS[name] <= high, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

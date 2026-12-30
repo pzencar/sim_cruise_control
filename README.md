@@ -1,0 +1,261 @@
+# Sim Cruise Control
+
+A small cruise control app for driving games on Windows. It holds your speed on long
+free roam drives.
+
+It reads speed and pedals from the shared memory that the game offers to other apps (read
+only), and presses the game's throttle key in short pulses to hold the speed. It does not
+change game files or game memory.
+
+## Supported games
+
+| Game | State |
+| --- | --- |
+| Assetto Corsa EVO | Tested by the author |
+| Assetto Corsa (the first one) | Included, but **not tested** |
+| Other games | Only if you add them in `games.json`, **not tested** |
+
+- The app finds the running game by itself and shows its name. Games that nobody has tested
+  are marked "(untested)".
+- It works only while the window of that game is in front.
+- In Assetto Corsa the app cannot see the handbrake, so the handbrake does not turn it off.
+  It also takes the clutch position at the moment you start cruise control as "not pressed".
+- Racing-only games are left out on purpose. Please do not add them.
+
+## Fair play and online use
+
+- This is an unofficial tool. No game developer has approved it.
+- **Nobody can promise that you will not be banned for using it.** You use it at your own risk.
+- Check the rules of the game and of the server before you use it online. If you are not
+  sure, ask the server admin or leave it off.
+- Do not use it in races, time attacks or ranked events.
+- It is only for games. Never use it with a real vehicle.
+
+The app shows these points at the first start, and you must accept them once.
+
+## Download and first start
+
+1. Download `Sim-Cruise-Control-1.0.0.zip` and `SHA256SUMS.txt` from the same page.
+2. Check that the download is not damaged or changed. Open PowerShell in the download folder,
+   run this, and compare the result with the line in `SHA256SUMS.txt`:
+
+   ```powershell
+   Get-FileHash .\Sim-Cruise-Control-1.0.0.zip -Algorithm SHA256
+   ```
+
+   Capital and small letters do not matter.
+3. Extract the zip to a normal folder, for example in Documents. Do not start the app from
+   inside the zip, and do not use `Program Files`, or it cannot save your settings.
+4. Start `Sim Cruise Control.exe`. You do not need Python or administrator rights.
+
+Windows may warn about an **unknown publisher**, because the app is not signed. If the
+SHA256 matches and you trust the page you downloaded it from, choose **More info** and then
+**Run anyway**. Some antivirus programs also warn about apps that are packed this way. If you
+do not want to trust the .exe, read the code and build it yourself (see below).
+
+## Setup in Assetto Corsa EVO
+
+The game has two throttle inputs: an axis for pedals and a separate one for a key or button.
+The app uses the second one, so your pedals stay as they are.
+
+1. In the control settings of the game, keep your throttle pedal on the **axis** input.
+2. Bind the separate **non-axis** throttle input to the `W` key.
+3. Start Sim Cruise Control. In the **Controls** tab, click **Change** next to
+   **My throttle pedal**. Start with your foot off, press the pedal fully, then release it.
+   You have 5 seconds. Do not move the wheel or other pedals.
+4. Set your buttons in the same tab. Keys and buttons of USB devices both work.
+5. Drive at 30 km/h or more in a forward gear and press the on/off button (`F6` at first).
+
+If you want another key than `W`, set the same key in the **Advanced** tab. If the game
+does not notice the key while you bind it, use **Press throttle in 5 s** in that tab and
+switch to the game. The app then holds the key for 1.5 seconds.
+
+## How it behaves
+
+**It turns off when:**
+
+- you press the off button, the brake or the handbrake
+- you select reverse, or the speed falls more than 8 km/h below the lowest speed
+- the car stops suddenly, for example in a crash
+- the game is paused, sends no data, or is not the window in front
+- the clutch is pressed or the car is in neutral for more than 4 seconds
+- the car stays more than 20 km/h too slow for 3 seconds (try a lower gear)
+- you choose **Turn cruise control off** for the clutch or the throttle, and press it
+
+**It pauses and then continues when:**
+
+- you press the clutch or go through neutral to change gear
+- you press your throttle pedal to go faster. Release the pedal to return to the set speed.
+  This needs **My throttle pedal** to be set.
+
+**Good to know:**
+
+- It never brakes. Downhill the car can go over the set speed.
+- It presses a real key. If you leave it on and open the game chat, it types `w`. Turn it off
+  first.
+
+## Settings
+
+Changes are saved at once.
+
+**Controls**
+
+| Setting | Meaning |
+| --- | --- |
+| On at current speed / off | Starts and stops cruise control. At first `F6` |
+| Faster, Slower | Next speed step up or down. Hold to repeat. At first `F8` and `F7` |
+| Resume last speed | Starts again with the last set speed. At first `F5` |
+| My throttle pedal | Your real pedal, so that it can take over |
+
+**Behaviour**
+
+| Setting | Meaning |
+| --- | --- |
+| When I press the clutch | Pause and then continue, or turn off |
+| When I press the throttle | Speed up and then continue, or turn off |
+| Speed step | How much Faster and Slower change the speed |
+| Lowest speed, Highest speed | Limits for the set speed |
+| Acceleration | How fast it goes to a new set speed |
+| Most throttle it may use | 1 is full throttle |
+| Play sounds | Short tones for on, off and speed steps |
+
+**Advanced**
+
+| Setting | Meaning |
+| --- | --- |
+| Send throttle with | Keyboard key, or vJoy pedal (see below) |
+| Throttle key in the game | The key that you set in the game |
+| Reaction strength | How strongly it reacts to a wrong speed. Too high feels nervous |
+| Slow correction | How fast it adapts to hills. Too high makes the speed swing |
+| Key pulse length | Length of one press and release cycle |
+| Brake that turns it off | How far you must press the brake. Make it higher for a noisy pedal |
+| Write cruise_log.csv | Saves driving data next to the app while cruise control is on |
+| Find devices again | Use it after you connect a USB device |
+
+## vJoy, if a game does not accept key and pedal together
+
+Some games may ignore a key while you use pedals. Then you can try
+[vJoy](https://github.com/jshafer817/vJoy), a separate driver that adds a virtual game
+controller:
+
+1. Install vJoy in its normal folder and enable device 1 with an X axis.
+2. Set **My throttle pedal** in the app, then choose **vJoy pedal** in the Advanced tab.
+3. Bind the throttle axis in the game to the vJoy X axis. The app now passes your real pedal
+   on, so it must run whenever you drive.
+
+Use vJoy only if you need it. In January 2025 one Assetto Corsa EVO player reported lost
+force feedback with vJoy devices. The vJoy way is not tested.
+
+## Troubleshooting
+
+- **The throttle stays pressed:** the app releases the key when it closes. If Windows stopped
+  it by force, tap `W` once.
+- **It says "Waiting for a game":** drive on the track first. In menus the game may send no data.
+- **It finds data, but the game window "was not in front yet":** click into the game. If the
+  text stays after that, your game is not supported.
+- **Nothing happens, or Windows refused the key press:** the game may run as administrator.
+  Start the game without administrator rights. If that is not possible, start this app as
+  administrator too.
+- **It turns off with "brake" but you did not brake:** the brake pedal is noisy. Make
+  **Brake that turns it off** higher.
+- **A button of my button box does not work:** only buttons 1 to 32 of each device are
+  supported. Some devices also have more axes than the 6 that the app can read.
+- **The pedal does not take over:** set **My throttle pedal** again.
+- **It says that settings were wrong or damaged:** the app corrected them. A file that it
+  could not read is kept as `cruise_config.broken.json`.
+- **Start with fresh settings:** close the app and delete `cruise_config.json`.
+
+## Privacy
+
+The app does not use the network and collects nothing. Your settings stay in one file next to
+the .exe, `cruise_config.json`. It contains your buttons and the USB ids of your devices, but no
+name. `cruise_log.csv` is written only if you turn it on.
+
+## Add a game with games.json
+
+This is for people who know the shared memory layout of their game. It works only for games
+that offer named shared memory with a fixed layout.
+
+1. Copy `games.example.json` to `games.json` next to the .exe and change it.
+2. Restart the app. If something is wrong, the window says what, and the file is not used.
+3. Test it offline first.
+
+The file is a list of games. Each game has:
+
+| Entry | Meaning |
+| --- | --- |
+| `name` | Shown in the window |
+| `exe` | List of the file names of the game |
+| `physics`, `graphics` | Names of the shared memory maps. `graphics` can be `null` |
+| `fields` | Where each value is: map, byte offset, and `"i"` (int32) or `"f"` (float32) |
+| `live` | Value of `status` while you drive. Needed if there is a `status` field |
+| `clutch_up` | Clutch value with the pedal up, 0 to 1. Use `null` if you do not know |
+| `tested` | `true` removes the "(untested)" mark |
+
+| Field | Needed | Meaning |
+| --- | --- | --- |
+| `packet_id` | yes | A number that changes while the game runs |
+| `speed` | yes | km/h |
+| `gear` | yes | 0 = reverse, 1 = neutral, 2 = first gear |
+| `brake` | yes | 0 to 1 |
+| `gas` | no | 0 to 1. Without it, the start can be less smooth |
+| `clutch` | no | 0 to 1. Without it, the clutch does nothing |
+| `handbrake` | no | 0 to 1. Without it, the handbrake does not turn cruise control off |
+| `status` | no | Without it, a paused game is noticed only when `packet_id` stops |
+
+Offsets must be 0 to 65535 and a multiple of 4. A game in `games.json` is used before a
+built-in game with the same `exe`.
+
+## Run from source
+
+You need Windows and Python 3.10 or newer from python.org. In the folder of the project:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+.venv\Scripts\python -m pip install -e .
+.venv\Scripts\python -m sim_cruise_control
+```
+
+From source, the app keeps `cruise_config.json` and `games.json` in the folder where you start
+it, not next to the code. The .exe keeps them next to itself.
+
+Run the tests with `.venv\Scripts\python -m unittest discover -s tests`.
+
+## Build the .exe
+
+Run `build.bat`. It creates `.venv`, downloads PyInstaller, runs the tests, and makes:
+
+- `dist\Sim Cruise Control.exe`
+- `release\Sim-Cruise-Control-1.0.0.zip` and `release\SHA256SUMS.txt`
+
+Your .exe will not have the same SHA256 as the download.
+
+**To make a GitHub release:** change `__version__` in `src/sim_cruise_control/__init__.py` and
+the file names in this README if it is a new version, run `build.bat`, create a release on GitHub
+with a tag such as `v1.0.0`, and upload the two files from `release`. Do not commit the .exe or
+the zip. Do not upload the `dist` folder, because your own settings may be in it.
+
+## Folders
+
+```text
+src/sim_cruise_control/
+  app.py        the window and the start of the app
+  engine.py     the control loop, in its own thread
+  control.py    decides the throttle and turns it into key pulses
+  games.py      game profiles, games.json, and reading the game
+  devices.py    keyboard, vJoy, USB devices and the game window
+  config.py     settings, their limits, and repair of damaged files
+tests/          unit tests, one file for each module they test
+games.example.json   start point for your own games.json
+build.bat       makes the .exe and the release files
+pyproject.toml  package description
+```
+
+## Licence
+
+MIT, see `LICENSE`. The .exe also contains Python and Tcl/Tk, which have their own licences:
+[Python](https://docs.python.org/3/license.html), [Tcl/Tk](https://www.tcl.tk/software/tcltk/license.html).
+
+This project is not affiliated with KUNOS Simulazioni or any other game developer. Game names
+belong to their owners. It was written with the help of AI.

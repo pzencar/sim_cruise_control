@@ -1,0 +1,256 @@
+"""The window, and the start of the app."""
+import ctypes as C
+import sys
+
+from . import APP_NAME, __version__
+from .config import CHOICES, NUMBERS, TUNING, load_config, save_config
+from .devices import button_name, key_name
+from .engine import Engine, keep_timer_accurate
+from .games import load_games
+
+NOTICE = """This is an unofficial tool. It is not made or approved by the developers of any game.
+
+- Use it at your own risk. Nobody can promise that a game or server allows it.
+- Check the rules of the server before you use it online.
+- Do not use it in races, time attacks or ranked events.
+- It is only for games. Never use it with a real vehicle.
+
+Do you accept this?"""
+
+BUTTON_TEXT = {"toggle": "On at current speed / off", "faster": "Faster",
+               "slower": "Slower", "resume": "Resume last speed"}
+
+
+class App:
+    def __init__(self, root, cfg, games, problem=""):
+        import tkinter as tk
+        from tkinter import ttk
+        self.tk, self.ttk = tk, ttk
+        self.root, self.cfg = root, cfg
+        self.labels = {}
+        self.waiting = None
+        self.note = ""
+        self.problem = problem      # stays visible until the app is closed
+        self.engine = Engine(cfg, games)
+        root.title(APP_NAME)
+        root.resizable(False, False)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind_class("TCombobox", "<MouseWheel>", lambda _: "break")
+
+        top = ttk.Frame(root, padding=(14, 12, 14, 4))
+        top.pack(fill="x")
+        self.state = ttk.Label(top, font=("Segoe UI", 20, "bold"))
+        self.state.pack(anchor="w")
+        self.detail = ttk.Label(top, width=62, wraplength=470)
+        self.detail.pack(anchor="w")
+
+        tabs = ttk.Notebook(root)
+        tabs.pack(fill="both", expand=True, padx=12, pady=8)
+        controls, behaviour, advanced = (ttk.Frame(tabs, padding=12) for _ in range(3))
+        tabs.add(controls, text="Controls")
+        tabs.add(behaviour, text="Behaviour")
+        tabs.add(advanced, text="Advanced")
+        for tab in (controls, behaviour, advanced):
+            tab.columnconfigure(1, weight=1)
+
+        for name, text in BUTTON_TEXT.items():
+            self._learn_row(controls, name, text)
+        self._learn_row(controls, "pedal", "My throttle pedal")
+        for name in ("clutch_action", "pedal_action"):
+            self._choice_row(behaviour, name)
+        for name, spec in NUMBERS.items():
+            self._number_row(behaviour, name, spec)
+        self._check_row(behaviour, "sounds", "Play sounds")
+        self._choice_row(advanced, "output")
+        self._learn_row(advanced, "throttle_key", "Throttle key in the game")
+        for name, spec in TUNING.items():
+            self._number_row(advanced, name, spec)
+        self._check_row(advanced, "write_log", "Write cruise_log.csv for tuning")
+        row = ttk.Frame(advanced)
+        row.grid(columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Button(row, text="Press throttle in 5 s (to bind it in the game)",
+                   command=self._push).pack(side="left")
+        ttk.Button(row, text="Find devices again",
+                   command=lambda: self.engine.ask("rescan")).pack(side="left", padx=6)
+        ttk.Label(advanced, text=f"Version {__version__}", foreground="#666666").grid(
+            columnspan=3, sticky="w", pady=(8, 0))
+
+        self._show_names()
+        self.engine.start()
+        self._refresh()
+
+    def _row(self, tab, text):
+        row = tab.grid_size()[1]
+        self.ttk.Label(tab, text=text).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 12))
+        return row
+
+    def _learn_row(self, tab, name, text):
+        row = self._row(tab, text)
+        self.labels[name] = self.ttk.Label(tab, width=30)
+        self.labels[name].grid(row=row, column=1, sticky="w")
+        self.ttk.Button(tab, text="Change", command=lambda: self._learn(name)).grid(
+            row=row, column=2, sticky="e")
+
+    def _choice_row(self, tab, name):
+        text, options = CHOICES[name]
+        row = self._row(tab, text)
+        box = self.ttk.Combobox(tab, state="readonly", values=list(options.values()), width=26)
+        box.set(options[self.cfg[name]])
+        box.grid(row=row, column=1, columnspan=2, sticky="w")
+
+        def changed(_event):
+            self._set(name, list(options)[box.current()])
+            if name == "output":
+                self.engine.ask("output")
+            box.selection_clear()
+        box.bind("<<ComboboxSelected>>", changed)
+
+    def _number_row(self, tab, name, spec):
+        text, low, high, step = spec
+        row = self._row(tab, text)
+        box = self.ttk.Spinbox(tab, from_=low, to=high, increment=step, width=8)
+        box.set(f"{self.cfg[name]:g}")
+        box.grid(row=row, column=1, sticky="w")
+
+        def changed(_event=None):
+            try:
+                value = float(box.get().replace(",", "."))
+            except ValueError:
+                value = self.cfg[name]
+            if not low <= value <= high:        # also catches "nan"
+                value = min(high, max(low, value)) if value == value else self.cfg[name]
+            box.set(f"{value:g}")
+            if value != self.cfg[name]:
+                self._set(name, value)
+                if name == "pulse_period_s":
+                    self.engine.ask("output")
+        box.configure(command=changed)
+        box.bind("<Return>", changed)
+        box.bind("<FocusOut>", changed)
+        box.bind("<MouseWheel>", lambda _: "break")
+
+    def _check_row(self, tab, name, text):
+        value = self.tk.BooleanVar(value=self.cfg[name])
+        self.ttk.Checkbutton(tab, text=text, variable=value,
+                             command=lambda: self._set(name, value.get())).grid(
+            row=tab.grid_size()[1], column=0, columnspan=3, sticky="w", pady=4)
+
+    def _set(self, name, value):
+        self.cfg[name] = value
+        try:
+            save_config(self.cfg)
+            self.note = "Saved."
+        except OSError as problem:
+            self.note = f"Could not save: {problem}"
+
+    def _push(self):
+        self.note = "Go to the game's control settings now. Throttle is sent after 5 seconds."
+        self.engine.ask("push")
+
+    def _learn(self, name):
+        self._show_names()
+        self.waiting = name
+        self.root.focus_set()       # so that Space does not press "Change" again
+        self.labels[name].configure(text="Press it fully, then release..." if name == "pedal"
+                                    else "Press a key..." if name == "throttle_key"
+                                    else "Press a button or key...")
+        self.note = ("Start with your foot off. You have 5 seconds. Do not move the wheel "
+                     "or other pedals." if name == "pedal" else "")
+        self.engine.ask("learn", name)
+
+    def _show_names(self):
+        for name in BUTTON_TEXT:
+            self.labels[name].configure(text=button_name(self.cfg["buttons"][name]))
+        pedal = self.cfg["pedal"]
+        self.labels["pedal"].configure(
+            text=f"Device {pedal['device'].split('#')[0]}: axis {pedal['axis']}"
+            if pedal else "not set")
+        self.labels["throttle_key"].configure(text=key_name(self.cfg["throttle_scancode"]))
+
+    def _finish_learning(self, name, result):
+        if name == self.waiting:
+            self.waiting = None
+        if not result:
+            self.note = "Nothing was detected, so the old setting stays."
+        elif name in BUTTON_TEXT:
+            self._set("buttons", {**self.cfg["buttons"], name: result})
+        else:
+            self._set("pedal" if name == "pedal" else "throttle_scancode", result)
+            self.engine.ask("output")
+        if not self.waiting:
+            self._show_names()
+
+    def _refresh(self):
+        while not self.engine.results.empty():
+            self._finish_learning(*self.engine.results.get())
+        v = self.engine.view
+        if v["speed"] is None:
+            state, colour = "Waiting for a game", "#666666"
+        elif v["active"]:
+            state, colour = f"ON  {v['target']:.0f} km/h", "#11803a"
+        else:
+            state, colour = "OFF", "#333333"
+        if v["active"] and v["driver"]:
+            state += "  (your pedal)"
+        self.state.configure(text=state, foreground=colour)
+        parts = []
+        if v["speed"] is not None:
+            parts.append(f"Speed {v['speed']:.0f} km/h")
+        parts.append(f"{v['devices']} USB devices")
+        if v["pedal"] is not None:
+            parts.append(f"Pedal {v['pedal'] * 100:.0f}%")
+        if v["message"]:
+            parts.append(v["message"])
+        hint = self.engine.error or self.note
+        if not hint and not self.cfg["pedal"]:
+            hint = "Set \"My throttle pedal\" below, so your pedal can take over."
+        lines = ["   |   ".join(parts), hint, self.problem]
+        if v["game"]:
+            name = v["game"]["name"] + ("" if v["game"]["tested"] else " (untested)")
+            lines.insert(0, f"Game: {name}" if v["seen"] else
+                         f"Found data for {name}, but its window was not in front yet")
+        self.detail.configure(text="\n".join(lines).rstrip())
+        self.root.after(100, self._refresh)
+
+    def close(self):
+        self.engine.stop()      # releases the throttle
+        self.root.destroy()
+
+
+def main():
+    if sys.platform != "win32":
+        raise SystemExit("This app needs Windows.")
+    import tkinter as tk
+    from tkinter import messagebox
+    try:
+        C.WinDLL("shcore").SetProcessDpiAwareness(1)    # sharp text
+    except OSError:
+        pass
+    root = tk.Tk()
+    root.withdraw()
+    kernel = C.WinDLL("kernel32", use_last_error=True)
+    # The second name belongs to the first version. Two copies would press the same key.
+    for name in ("sim_cruise_control", "evo_cruise_control"):
+        kernel.CreateMutexW(None, 0, "Local\\" + name)     # freed when the app ends
+        if C.get_last_error() == 183:       # already exists
+            messagebox.showinfo(APP_NAME, "It is already running.")
+            return
+    try:
+        cfg, problem = load_config()
+        games, games_problem = load_games()
+        problem = "\n".join(filter(None, (problem, games_problem)))
+        if not cfg["notice_accepted"]:
+            if not messagebox.askyesno(APP_NAME, NOTICE, icon="warning", default="no"):
+                return
+            cfg["notice_accepted"] = True
+            try:
+                save_config(cfg)
+            except OSError as error:
+                problem += f"\nCould not save the settings: {error}"
+        keep_timer_accurate()
+        App(root, cfg, games, problem.strip())
+        root.deiconify()
+    except Exception as error:
+        messagebox.showerror(APP_NAME, f"Could not start: {error}")
+        return
+    root.mainloop()
