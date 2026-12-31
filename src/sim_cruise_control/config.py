@@ -52,7 +52,7 @@ DEFAULTS = {
     "max_throttle": 0.8,
     "kp": 0.08,                  # throttle per km/h of error
     "ki": 0.03,                  # throttle per km/h of error, per second
-    "brake_margin_kmh": 3.0,     # it brakes when the car is this much too fast
+    "brake_margin_kmh": 2.0,     # it brakes when the car is this much too fast
     "decel_kmh_s": 15.0,         # how fast it slows down to a new target
     "max_brake": 0.5,
     "brake_kp": 0.08,            # brake per km/h of error
@@ -105,8 +105,8 @@ THROTTLE = {
 }
 
 BRAKING = {
-    "brake_margin_kmh": Number("Start braking above target by", 3, 20, 1, "km/h",
-                               "Below this, the car only rolls. Higher brakes later."),
+    "brake_margin_kmh": Number("Start braking above target by", 1, 20, 1, "km/h",
+                               "Below this, the car only rolls. Too low may tap the brake often."),
     "decel_kmh_s": Number("Slowing down", 2, 20, 1, "km/h per second",
                           "How quickly it goes to a lower speed. Higher brakes harder."),
     "max_brake": Number("Most brake it may use", 5, 60, 5, "%",

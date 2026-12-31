@@ -71,6 +71,9 @@ class ConfigTest(unittest.TestCase):
                 "brake_kp": 0.1, "brake_ki": 0.05, "brake_pulse_s": 0.2,
                 "brake_scancode": 0xE050}
         self.assertEqual(self.config(good), ({**OLD, **good}, ""))
+        for margin in (1, 2, 3.0):      # a saved value stays, also the old default 3
+            self.assertEqual(self.config({"brake_margin_kmh": margin})[0]["brake_margin_kmh"],
+                             margin)
         cfg, problem = self.config({"braking": 1, "max_brake": 1, "brake_scancode": 0})
         self.assertEqual(cfg, {**OLD, "braking": True, "max_brake": 0.6})
         for name in ("braking", "max_brake", "brake_scancode"):

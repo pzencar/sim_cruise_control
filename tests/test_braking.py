@@ -66,7 +66,7 @@ class LoopTest(SimulationTest):
         self.assertEqual(self.sim.view(5)["brake_problem"], "")
 
     def test_small_difference_is_left_to_the_car(self):
-        self.brake_with((1.5, {"speed": 102.9}))
+        self.brake_with((1.5, {"speed": 101.9}))
         self.no_brake(0)
 
     def test_the_drivers_brake_turns_it_off_and_releases_the_key_at_once(self):
@@ -169,8 +169,8 @@ class LoopTest(SimulationTest):
         self.run_with((0, {"axes": REST}), (2, {"held": {SLOWER}}), (4, {"held": set()}),
                       seconds=6, braking=True, pedal=UP, brake_pedal=DOWN)
         self.assertLess(self.sim.view(5)["target"], 80)
-        self.no_brake(0, 2.3)
-        self.assertTrue(self.sim.braked(2.3, 6))
+        self.no_brake(0, 2.1)
+        self.assertTrue(self.sim.braked(2.1, 6))
 
     def test_buttons_for_binding_press_only_their_key(self):
         for key, throttle, brake in (("throttle_key", True, False), ("brake_key", False, True)):
@@ -223,20 +223,22 @@ class CarTest(unittest.TestCase):
             speeds.append(v * 3.6)
         return speeds, changes, cruise
 
-    def test_flat_road_never_brakes(self):
+    def test_flat_road_does_not_brake(self):
+        """Only a few short taps in the first seconds, when a game reacts at once to the keys."""
         for car in CARS:
-            for rate in (6, 50):
+            for rate in (2, 6, 50):
                 speeds, changes, cruise = self.drive(car, rate, 40)
-                self.assertEqual((changes, cruise.since_brake > 1000), (0, True))
-                self.assertLess(max(abs(s - 100) for s in speeds[6000:]), 1)
+                self.assertLessEqual(changes, 4 if rate == 50 else 0)
+                self.assertGreater(cruise.since_brake, 30)
+                self.assertLess(max(abs(s - 100) for s in speeds[6000:]), 1 if rate > 2 else 2)
 
     def test_holds_the_speed_downhill(self):
         for car in CARS:
             for rate in (6, 50):
                 speeds, changes, _ = self.drive(car, rate, 50, slope=8)
-                self.assertLess(max(speeds[7000:]), 103.5)
+                self.assertLess(max(speeds[7000:]), 102.5)
                 self.assertGreater(min(speeds[7000:]), 99)
-                self.assertLessEqual(changes, 1)
+                self.assertLessEqual(changes, 5 if rate == 50 else 2)
 
     def test_lower_target(self):
         for car in CARS:
@@ -244,7 +246,7 @@ class CarTest(unittest.TestCase):
                 speeds, changes, _ = self.drive(car, rate, 35, change=70)
                 self.assertGreater(min(speeds), 67)
                 self.assertLess(abs(speeds[-1] - 70), 1)
-                self.assertLessEqual(changes, 2)
+                self.assertLessEqual(changes, 6 if rate == 50 else 2)
                 steepest = max(speeds[i] - speeds[i + 200] for i in range(2000, 6800))
                 self.assertLess(steepest, 18)       # km/h in one second
 

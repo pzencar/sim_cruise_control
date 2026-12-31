@@ -214,6 +214,8 @@ class CheckboxTest(unittest.TestCase):
         # No real window over the game while the tests run.
         patches.append(mock.patch.object(app, "Overlay", lambda *_: mock.Mock(
             error="", changed=mock.Mock(is_set=lambda: False))))
+        # Nor a warning, when the app itself runs on this PC.
+        patches.append(mock.patch.object(app, "Watcher", lambda: mock.Mock(found="")))
         self.heard = []
         for name in ("Beep", "MessageBeep", "PlaySound"):       # everything that Windows offers
             patches.append(mock.patch.object(
@@ -385,7 +387,7 @@ class CheckboxTest(unittest.TestCase):
         window = self.open()
         self.assertEqual({name: box.get() for name, box in window.boxes.items()}, {
             "step_kmh": "5", "min_speed_kmh": "25", "max_speed_kmh": "300", "accel_kmh_s": "7",
-            "max_throttle": "80", "brake_margin_kmh": "3", "decel_kmh_s": "15", "max_brake": "50",
+            "max_throttle": "80", "brake_margin_kmh": "2", "decel_kmh_s": "15", "max_brake": "50",
             "kp": "0.08", "ki": "0.03", "pulse_period_s": "120",
             "brake_kp": "0.08", "brake_ki": "0.02", "brake_pulse_s": "120",
             "brake_cancel": "3", "overlay_size": "100", "overlay_panel": "0"})
@@ -394,6 +396,7 @@ class CheckboxTest(unittest.TestCase):
                 ("pulse_period_s", "90", 0.09, "90"),
                 ("brake_pulse_s", "80", 0.08, "80"), ("brake_ki", "0.03", 0.03, "0.03"),
                 ("brake_cancel", "4,5", 0.045, "4.5"),
+                ("brake_margin_kmh", "1", 1, "1"), ("brake_margin_kmh", "0.5", 1, "1"),
                 ("max_brake", "x", 0.5, "50"), ("kp", "nan", 0.08, "0.08"),
                 ("step_kmh", "999", 50, "50")):
             box = window.boxes[name]
