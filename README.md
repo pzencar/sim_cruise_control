@@ -161,11 +161,11 @@ cruise control, and nobody steers. That stays your job.
 
 **With "Slow down with the brakes" turned on:**
 
-- The car first slows down by itself. The app brakes when the car is more than 3 km/h too fast, for
+- The car first slows down by itself. The app brakes when the car is more than 2 km/h too fast, for
   example downhill, after you set a lower speed, or when you release the throttle after overtaking.
 - It slows down step by step, by about 15 km/h per second, and not suddenly. For gentler braking,
   make **Slowing down** lower.
-- Downhill, it holds the speed about 1 to 3 km/h above the set speed.
+- Downhill, it holds the speed about 1 to 2 km/h above the set speed.
 - Your real brake pedal turns cruise control off at once, and both keys are released.
 - It does not brake while you press the throttle or the clutch, in neutral, during a pause, or below
   the lowest speed.
@@ -243,7 +243,7 @@ else, such as the clutch and the handbrake, comes from the game.
 | When I press the clutch | Pause and then continue (at first), or turn off. Neutral always pauses |
 | Most throttle it may use (80 %) | Lower is gentler, but the car may get slower uphill |
 | Slow down with the brakes (on) | See [above](#slow-down-with-the-brakes) |
-| Start braking above target by (3 km/h) | Below this, the car only rolls. Higher brakes later |
+| Start braking above target by (2 km/h) | Below this, the car only rolls. If the car often changes between throttle and brake on a flat road, make it higher. With 1 this can happen in many cars |
 | Slowing down (15 km/h per second) | How quickly it goes to a lower speed. Higher brakes harder |
 | Most brake it may use (50 %) | Higher can hold steeper hills. Make it lower if the wheels lock in a car without ABS |
 | Play sounds (off) | Short tones for on, off, speed steps, and when cruise control pauses and continues |
@@ -406,7 +406,7 @@ For the maintainer:
 1. Change `__version__` in `src/sim_cruise_control/__init__.py`, and write
    `docs/release-notes/VERSION.md`. The build stops without it.
 2. Commit everything to `master` and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.2.3` and `git push origin v1.2.3`.
+3. Push a tag with the same version, for example `git tag v1.2.4` and `git push origin v1.2.4`.
 4. GitHub builds the .exe, signs where it was built, and makes a **draft** release with the .exe,
    `SHA256SUMS.txt` and the release notes. The signing works only when the repository is public, so
    make it public before you push the tag.
