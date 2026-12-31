@@ -1,5 +1,5 @@
 @echo off
-rem Builds dist\Sim Cruise Control.exe, or the release zip with --folder. Needs Python 3.10.
+rem Runs the tests and builds dist\Sim-Cruise-Control.exe. Needs Python 3.10.
 setlocal
 cd /d "%~dp0"
 set "PIP_DISABLE_PIP_VERSION_CHECK=1"

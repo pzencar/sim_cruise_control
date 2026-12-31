@@ -20,8 +20,8 @@ class Fake:
         return self.window
 
 
-ME = (10, 9, "Sim Cruise Control.exe", "")
-STARTER = (9, 1, "Sim Cruise Control.exe", "")      # the single .exe runs as two processes
+ME = (10, 9, "Sim-Cruise-Control.exe", "")
+STARTER = (9, 1, "Sim-Cruise-Control.exe", "")      # the single .exe runs as two processes
 
 
 class FindTest(unittest.TestCase):
@@ -34,7 +34,8 @@ class FindTest(unittest.TestCase):
     def test_other_copies(self):
         for name, line in (
                 ("Sim Cruise Control.exe", ""), ("Sim Cruise Control (1).exe", ""),
-                ("EVO Cruise Control.exe", ""), ("sim-cruise-control.exe", ""),
+                ("EVO Cruise Control.exe", ""), ("Sim-Cruise-Control.exe", ""),
+                ("Sim-Cruise-Control (1).exe", ""), ("sim-cruise-control.exe", ""),
                 ("python.exe", "python cruise.py drive"), ("py.exe", "py cruise.py"),
                 ("pythonw.exe", r'"C:\Python\pythonw.exe" "D:\my games\cruise.pyw"'),
                 ("python.exe", r"C:\a\python.exe -m sim_cruise_control")):

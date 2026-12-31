@@ -4,7 +4,7 @@ import os
 import re
 import threading
 
-EXE_NAMES = ("sim cruise control", "evo cruise control", "sim-cruise-control")
+EXE_NAMES = ("sim-cruise-control", "sim cruise control", "evo cruise control")
 # python cruise.py, pythonw "C:\some folder\cruise.pyw", python -m sim_cruise_control
 SCRIPT = re.compile(r'(^|[\\/\s"])cruise\.pyw?("|\s|$)|\s-m\s+sim_cruise_control(\s|$)', re.I)
 OLD_TITLE = "EVO cruise control"        # the window of the first version

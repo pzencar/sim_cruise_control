@@ -24,13 +24,14 @@ jobs:
       # The same script as on a normal PC. For a tag, it also checks the version.
       - name: Test and build
         shell: cmd
-        run: .\build.bat --folder
+        run: .\build.bat
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: |
-            release/*/Sim-Cruise-Control-*.zip
-            release/*/SHA256SUMS.txt
+            dist/Sim-Cruise-Control.exe
+            dist/SHA256SUMS.txt
+            docs/release-notes/*.md
           if-no-files-found: error
 
   # Only for a version tag. It makes a draft, and a person publishes it.
@@ -52,12 +53,9 @@ jobs:
         with:
           name: release
           path: files
-      - name: Collect and check the files
-        run: |
-          mkdir upload
-          find files -type f -exec cp {} upload/ \;
-          cd upload
-          sha256sum --check SHA256SUMS.txt
+      - name: Check the files
+        working-directory: files/dist
+        run: sha256sum --check SHA256SUMS.txt
       - name: Stop if this version is already published
         run: |
           drafts=$(gh api --paginate "repos/$GH_REPO/releases" \
@@ -71,12 +69,13 @@ jobs:
             exit 1
           fi
       # Free GitHub plans have this only for public repositories.
-      - name: Sign where the zip was built
+      - name: Sign where the app was built
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: upload/Sim-Cruise-Control-*.zip
+          subject-path: files/dist/Sim-Cruise-Control.exe
       - name: Create the draft
         run: |
-          gh release create "$TAG" upload/* --draft --verify-tag \
-            --title "Sim Cruise Control $TAG" --generate-notes
+          sed "s|OWNER/REPOSITORY|$GH_REPO|g" "files/docs/release-notes/${TAG#v}.md" > notes.md
+          gh release create "$TAG" files/dist/Sim-Cruise-Control.exe files/dist/SHA256SUMS.txt \
+            --draft --verify-tag --title "Sim Cruise Control $TAG" --notes-file notes.md
