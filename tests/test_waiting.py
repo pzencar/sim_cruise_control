@@ -290,9 +290,11 @@ class WaitingTest(SimulationTest):
 class PedalsTest(SimulationTest):
     def test_without_braking_the_brake_comes_only_from_the_game(self):
         rest, half = {"Y": 60000}, {"Y": 50000}
-        self.run_with((0, {"axes": rest}), (2, {"axes": half}), brake_pedal=DOWN)
+        self.run_with((0, {"axes": rest}), (2, {"axes": half}), brake_pedal=DOWN,
+                      braking=False)
         self.drives(2, 8)
-        self.run_with((0, {"axes": rest}), (2, {"brake": 0.5}), brake_pedal=DOWN)
+        self.run_with((0, {"axes": rest}), (2, {"brake": 0.5}), brake_pedal=DOWN,
+                      braking=False)
         self.is_off(2.1, "brake")
 
     def test_clutch_always_comes_from_the_game(self):

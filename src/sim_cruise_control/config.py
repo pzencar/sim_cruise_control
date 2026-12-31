@@ -26,14 +26,14 @@ DEFAULTS = {
     "vjoy_device": 1,            # vJoy X axis is used
     "pedal": None,               # your real throttle, learned in the window
     "brake_pedal": None,         # the same for the brake, used only with "braking"
-    "braking": False,            # slow down with the brakes
+    "braking": True,             # slow down with the brakes
     "clutch_action": "pause",    # "pause" or "cancel"
     "pedal_action": "override",  # "override" (cruise resumes after) or "cancel"
-    "sounds": True,
+    "sounds": False,
     "write_log": False,
     "notice_accepted": False,
-    "overlay": False,            # the display over the game
-    "overlay_locked": False,     # locked = the mouse goes through it
+    "overlay": True,             # the display over the game
+    "overlay_locked": True,      # locked = the mouse goes through it
     "overlay_only_in_game": True,
     "overlay_size": 100,         # percent
     "overlay_panel": 0,          # opacity of the background, percent
@@ -46,22 +46,25 @@ DEFAULTS = {
         "resume": {"key": 0x74},  # F5
     },
     "step_kmh": 5,
-    "min_speed_kmh": 30,
-    "max_speed_kmh": 250,
+    "min_speed_kmh": 25,
+    "max_speed_kmh": 300,
     "accel_kmh_s": 7.0,          # how fast it speeds up to a new target
     "max_throttle": 0.8,
-    "kp": 0.06,                  # throttle per km/h of error
-    "ki": 0.025,                 # throttle per km/h of error, per second
+    "kp": 0.08,                  # throttle per km/h of error
+    "ki": 0.03,                  # throttle per km/h of error, per second
     "brake_margin_kmh": 3.0,     # it brakes when the car is this much too fast
-    "decel_kmh_s": 7.0,          # how fast it slows down to a new target
-    "max_brake": 0.3,
-    "brake_kp": 0.04,            # brake per km/h of error
+    "decel_kmh_s": 15.0,         # how fast it slows down to a new target
+    "max_brake": 0.5,
+    "brake_kp": 0.08,            # brake per km/h of error
     "brake_ki": 0.02,            # brake per km/h of error, per second
     "brake_cancel": 0.03,
     "handbrake_cancel": 0.10,
     "clutch_released": 0.90,     # 1.0 = pedal up
     "pause_limit_s": 4.0,        # longest clutch/neutral time before it cancels
 }
+
+# Settings files of older versions do not have these. An update must not turn them on.
+OLD_FILES = {"braking": False, "overlay": False, "overlay_locked": False}
 
 PEDALS = {"pedal": "My throttle pedal", "brake_pedal": "My brake pedal"}
 
@@ -261,7 +264,7 @@ def load_config():
         except OSError:
             pass
         return clean_config({})[0], problem
-    cfg, wrong = clean_config(saved)
+    cfg, wrong = clean_config({**OLD_FILES, **saved})
     return cfg, f"Corrected wrong settings: {', '.join(wrong)}." if wrong else ""
 
 

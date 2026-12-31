@@ -211,6 +211,9 @@ class CheckboxTest(unittest.TestCase):
         patches = [mock.patch.object(config, "CONFIG_FILE", Path(folder.name) / "c.json")]
         self.world = World()
         patches += [mock.patch.object(engine, n, f) for n, f in self.world.fakes.items()]
+        # No real window over the game while the tests run.
+        patches.append(mock.patch.object(app, "Overlay", lambda *_: mock.Mock(
+            error="", changed=mock.Mock(is_set=lambda: False))))
         self.heard = []
         for name in ("Beep", "MessageBeep", "PlaySound"):       # everything that Windows offers
             patches.append(mock.patch.object(
@@ -241,14 +244,14 @@ class CheckboxTest(unittest.TestCase):
 
     def test_sounds_can_be_turned_off_and_on(self):
         window = self.open()
-        self.assertTrue(self.sounds(window))
+        self.assertFalse(self.sounds(window))       # off at first
         self.click(window.root)
-        self.assertFalse(self.sounds(window))
+        self.assertTrue(self.sounds(window))
         window.close()
         window = self.open()        # after a restart
-        self.assertFalse(self.sounds(window))
-        self.click(window.root)
         self.assertTrue(self.sounds(window))
+        self.click(window.root)
+        self.assertFalse(self.sounds(window))
         window.close()
 
     def drive(self, window):
@@ -321,7 +324,7 @@ class CheckboxTest(unittest.TestCase):
 
     def test_clutch_turns_it_off_and_then_the_brake_is_silent(self):
         """A driver heard the off sound at the brake, with sounds off."""
-        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL, "sounds": True})
         for sounds in (True, False):
             window = self.open()
             if not sounds:
@@ -364,17 +367,15 @@ class CheckboxTest(unittest.TestCase):
             window._clear(name)
         self.assertEqual([config.load_config()[0][name] for name in config.PEDALS], [None] * 2)
         self.assertEqual(window.labels["brake_pedal"]["text"], "not set")
-        window._set("brake_pedal", {**PEDAL, "axis": "X"})
-        window._set_braking(False)      # now it is hidden, so it must not be in the way
-        window._finish_learning("pedal", PEDAL)
-        self.assertEqual((window.cfg["pedal"], window.cfg["brake_pedal"]), (PEDAL, None))
         window.close()
 
     def test_brake_settings_are_visible_only_with_braking(self):
         window = self.open()
+        self.assertTrue(window.cfg["braking"])
         for on in (False, True, False):
             window._set_braking(on)
-            for label in (window.labels["brake_pedal"], window.boxes["max_brake"].master,
+            self.assertTrue(window.labels["brake_pedal"].grid_info())       # always
+            for label in (window.boxes["max_brake"].master,
                           window.boxes["brake_ki"].master, window.boxes["brake_pulse_s"].master):
                 self.assertEqual(bool(label.grid_info()), on)
             self.assertEqual(config.load_config()[0]["braking"], on)
@@ -383,16 +384,17 @@ class CheckboxTest(unittest.TestCase):
     def test_numbers_are_shown_in_friendly_units(self):
         window = self.open()
         self.assertEqual({name: box.get() for name, box in window.boxes.items()}, {
-            "step_kmh": "5", "min_speed_kmh": "30", "max_speed_kmh": "250", "accel_kmh_s": "7",
-            "max_throttle": "80", "brake_margin_kmh": "3", "decel_kmh_s": "7", "max_brake": "30",
-            "kp": "0.06", "ki": "0.025", "pulse_period_s": "120",
-            "brake_kp": "0.04", "brake_ki": "0.02", "brake_pulse_s": "120",
+            "step_kmh": "5", "min_speed_kmh": "25", "max_speed_kmh": "300", "accel_kmh_s": "7",
+            "max_throttle": "80", "brake_margin_kmh": "3", "decel_kmh_s": "15", "max_brake": "50",
+            "kp": "0.08", "ki": "0.03", "pulse_period_s": "120",
+            "brake_kp": "0.08", "brake_ki": "0.02", "brake_pulse_s": "120",
             "brake_cancel": "3", "overlay_size": "100", "overlay_panel": "0"})
         for name, text, value, shown in (
                 ("max_throttle", "65", 0.65, "65"), ("max_throttle", "0.7", 0.2, "20"),
                 ("pulse_period_s", "90", 0.09, "90"),
-                ("brake_pulse_s", "80", 0.08, "80"), ("brake_ki", "0.03", 0.03, "0.03"), ("brake_cancel", "4,5", 0.045, "4.5"),
-                ("max_brake", "x", 0.3, "30"), ("kp", "nan", 0.06, "0.06"),
+                ("brake_pulse_s", "80", 0.08, "80"), ("brake_ki", "0.03", 0.03, "0.03"),
+                ("brake_cancel", "4,5", 0.045, "4.5"),
+                ("max_brake", "x", 0.5, "50"), ("kp", "nan", 0.08, "0.08"),
                 ("step_kmh", "999", 50, "50")):
             box = window.boxes[name]
             box.set(text)
@@ -436,13 +438,33 @@ class CheckboxTest(unittest.TestCase):
             self.assertIn("Could not read", app.read_licences())
         window.close()
 
-    def test_missing_brake_pedal_is_shown_in_the_window(self):
+    def test_unplugged_brake_pedal_is_a_warning(self):
         window = self.open()
         window.engine.stop()
-        window.engine.view = {**window.engine.view, "brake_problem": "Set it."}
+        window.engine.view = {**window.engine.view, "brake_problem": "Not connected."}
         window._refresh()
         self.assertEqual((window.warning["text"], window.warning.winfo_manager()),
-                         ("Set it.", "pack"))
+                         ("Not connected.", "pack"))
+        window.close()
+
+    def test_new_user_gets_a_hint_and_no_warning(self):
+        window = self.open()
+        time.sleep(0.05)
+
+        def shown():
+            window._refresh()
+            self.assertEqual(window.warning.winfo_manager(), "")
+            return window.detail["text"]
+        self.assertIn('Set "My throttle pedal" and "My brake pedal" in', shown())
+        window._finish_learning("pedal", PEDAL)
+        self.assertIn('Set "My brake pedal" in', shown())       # also after "Saved."
+        window._finish_learning("brake_pedal", {**PEDAL, "axis": "Y"})
+        self.assertEqual(window._hint(), "")
+        window._set_braking(False)
+        window._clear("brake_pedal")
+        self.assertEqual(window._hint(), "")
+        window._clear("pedal")
+        self.assertIn("so your pedal can take over", shown())
         window.close()
 
     def test_throttle_and_brake_need_different_keys(self):
@@ -456,7 +478,7 @@ class CheckboxTest(unittest.TestCase):
         window.close()
 
     def test_the_checkbox_covers_every_sound(self):
-        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL, "sounds": True})
         window = self.open()
         loud = self.drive(window)
         self.assertEqual(set(loud), {
@@ -464,18 +486,16 @@ class CheckboxTest(unittest.TestCase):
             "off live", "off speed", "off clutch_action", "off pedal_action", "resume",
             "faster", "slower", "clutch", "continue", "pedal", "pedal up", "settings",
             "window", "window back"})
-        config.save_config({**config.DEFAULTS, "pedal": PEDAL})
+        config.save_config({**config.DEFAULTS, "pedal": PEDAL, "sounds": True})
         window = self.open()
         self.click(window.root)
         self.heard.clear()
         self.assertEqual(self.drive(window), [])
         window = self.open()        # after a restart
         self.assertEqual(self.drive(window), [])
-        window._test_sound()
-        time.sleep(0.03)
         self.assertEqual(self.heard, [])
         self.assertEqual(window.engine.player.played, "none")
-        self.assertTrue(window.engine.player.muted.startswith("test, "))
+        self.assertNotEqual(window.engine.player.muted, "none")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,6 @@ from .engine import Engine, keep_timer_accurate
 from .games import load_games
 from .others import Watcher
 from .overlay import Overlay
-from .sounds import TEST
 
 NOTICE = """This is an unofficial tool. It is not made or approved by the developers of any game.
 
@@ -90,9 +89,9 @@ class App:
             self._learn_row(controls, name, text)
         self._heading(controls, "Pedals")
         self._learn_row(controls, "pedal", PEDALS["pedal"])
-        with self._brake_rows(controls):
-            self._learn_row(controls, "brake_pedal", PEDALS["brake_pedal"])
+        self._learn_row(controls, "brake_pedal", PEDALS["brake_pedal"])
         self._help(controls, "The app needs your real pedals to notice when you take over. "
+                             "\"My brake pedal\" is needed for slowing down with the brakes. "
                              "Everything else comes from the game.")
 
         self._heading(behaviour, "Speed")
@@ -102,8 +101,7 @@ class App:
             self._choice_row(behaviour, name)
         self._number_rows(behaviour, THROTTLE)
         self._heading(behaviour, "Brakes")
-        self._check_row(behaviour, "braking", "Slow down with the brakes (experimental)",
-                        self._set_braking,
+        self._check_row(behaviour, "braking", "Slow down with the brakes", self._set_braking,
                         "Taps the brake key. It is not an emergency brake and sees no traffic.")
         with self._brake_rows(behaviour):
             self._number_rows(behaviour, BRAKING)
@@ -152,10 +150,9 @@ class App:
         row.grid(columnspan=5, sticky="w", pady=(4, 2))
         ttk.Button(row, text="Find devices again",
                    command=lambda: self.engine.ask("rescan")).pack(side="left")
-        ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left", padx=6)
-        ttk.Button(row, text="Licences", command=self._show_licences).pack(side="left")
+        ttk.Button(row, text="Licences", command=self._show_licences).pack(side="left", padx=6)
         self.sound_note = ttk.Label(row, foreground=GREY)
-        self.sound_note.pack(side="left", padx=(6, 0))
+        self.sound_note.pack(side="left")
 
         self._show_brake_rows()
         self._show_names()
@@ -300,10 +297,6 @@ class App:
         self._show_brake_rows()
         self.engine.ask("output")       # releases both keys and turns cruise control off
 
-    def _test_sound(self):
-        self.engine.player.play(TEST, "Test sound button")
-        self.note = "" if self.cfg["sounds"] else "\"Play sounds\" is off, so there is no sound."
-
     def _show_licences(self):
         window = self.tk.Toplevel(self.root)
         window.title("Licences")
@@ -382,9 +375,6 @@ class App:
     def _finish_learning(self, name, result):
         if name == self.waiting:
             self.waiting = None
-        if (name == "pedal" and not self.cfg["braking"]
-                and same_axis(self.cfg, name, result) == "brake_pedal"):
-            self._set("brake_pedal", None)      # an old setting that is not visible now
         if not result:
             self.note = "Nothing was detected, so the old setting stays."
         elif name in PEDALS and same_axis(self.cfg, name, result):
@@ -400,6 +390,16 @@ class App:
             self.engine.ask("output")
         if not self.waiting:
             self._show_names()
+
+    def _hint(self):
+        """What a new user can still set. Cruise control also works without it."""
+        missing = [f"\"{text}\"" for name, text in PEDALS.items() if not self.cfg[name]]
+        if missing and self.cfg["braking"]:
+            return (f"Set {' and '.join(missing)} in Controls. "
+                    "Until then, it does not use the brakes.")
+        if not self.cfg["pedal"]:
+            return "Set \"My throttle pedal\" in the Controls tab, so your pedal can take over."
+        return ""
 
     def _refresh(self):
         while not self.engine.results.empty():
@@ -422,16 +422,13 @@ class App:
             parts.append(f"Speed {v['speed']:.0f} km/h")
         parts.append(f"{v['devices']} USB devices")
         for name, text in (("pedal", "Throttle"), ("brake_pedal", "Brake")):
-            if self.cfg[name] and (name == "pedal" or self.cfg["braking"]):
+            if self.cfg[name]:
                 level = v["levels"].get(name)
                 parts.append(f"{text} not connected" if level is None else
                              f"{text} {level * 100:.0f}%")
         if v["message"]:
             parts.append(v["message"])
-        hint = self.engine.error or self.note
-        if not hint and not self.cfg["pedal"] and not v["brake_problem"]:
-            hint = "Set \"My throttle pedal\" below, so your pedal can take over."
-        lines = ["   |   ".join(parts), hint, self.problem,
+        lines = ["   |   ".join(parts), self.engine.error or self.note, self._hint(), self.problem,
                  self.overlay.error if self.overlay else ""]
         if v["game"]:
             name = v["game"]["name"] + ("" if v["game"]["tested"] else " (untested)")

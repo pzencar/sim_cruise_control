@@ -134,20 +134,24 @@ class LoopTest(SimulationTest):
         self.no_brake(3.011)
 
     def test_pedal_that_is_not_set_or_not_connected(self):
+        """Cruise control works normally then, and only a missing device is a problem."""
         for settings, axes, text in (
-                ({"brake_pedal": None}, REST, 'Set "My brake pedal"'),
-                ({"pedal": None}, REST, 'Set "My throttle pedal"'),
+                ({"brake_pedal": None}, REST, ""), ({"pedal": None}, REST, ""),
+                ({"pedal": None, "brake_pedal": None}, REST, ""),
                 ({}, {"X": 0}, '"My brake pedal" is not connected'),
                 ({}, {"Y": 60000}, '"My throttle pedal" is not connected')):
-            with self.subTest(text):
-                self.brake_with((0.1, {"axes": axes}), **settings)
+            with self.subTest((settings, text)):
+                self.brake_with((0.1, {"axes": axes}), (6, {"speed": 98.0}), seconds=9,
+                                **settings)
                 self.no_brake(0)
-                self.assertTrue(self.sim.view(5)["active"])
-                self.assertIn(text, self.sim.view(5)["brake_problem"])
+                self.drives(7, 9)
+                problem = self.sim.view(5)["brake_problem"]
+                self.assertTrue(problem.startswith(text) if text else not problem, problem)
 
     def test_without_the_pedal_the_brake_of_the_game_counts(self):
-        self.brake_with((3, {"brake": 0.2}), brake_pedal=None)
-        self.is_off(3.02, "brake")
+        for settings in ({"brake_pedal": None}, {"brake_pedal": None, "pedal": None}):
+            self.brake_with((3, {"brake": 0.2}), **settings)
+            self.is_off(3.02, "brake")
 
     def test_unplugged_while_braking(self):
         """The game's value counts again, but only after our own braking has faded."""
@@ -242,7 +246,7 @@ class CarTest(unittest.TestCase):
                 self.assertLess(abs(speeds[-1] - 70), 1)
                 self.assertLessEqual(changes, 2)
                 steepest = max(speeds[i] - speeds[i + 200] for i in range(2000, 6800))
-                self.assertLess(steepest, 12)       # km/h in one second
+                self.assertLess(steepest, 18)       # km/h in one second
 
 
 if __name__ == "__main__":

@@ -11,7 +11,6 @@ AWAY = Sound("pause", ((520, 50),))         # the clutch or the driver's pedal t
 BACK = Sound("continue", ((780, 50),))      # cruise control continues
 FASTER = Sound("faster", ((900, 40),))
 SLOWER = Sound("slower", ((700, 40),))
-TEST = Sound("test", ((700, 80), (1050, 120)))
 
 
 class StateSounds:

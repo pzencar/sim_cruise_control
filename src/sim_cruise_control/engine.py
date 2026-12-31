@@ -145,7 +145,7 @@ class Engine(threading.Thread):
                 self._learn(now)
                 presses = []
             brake_problem = self._brake_problem(levels)
-            can_brake = cfg["braking"] and not brake_problem
+            can_brake = cfg["braking"] and None not in levels.values()
             if frame:
                 frame.pedal, game_brake = pedal, frame.brake
                 if cfg["braking"] and levels["brake_pedal"] is not None:
@@ -206,15 +206,15 @@ class Engine(threading.Thread):
             raise failed
 
     def _brake_problem(self, levels):
-        """Why it may not brake, although the option is on.
+        """A pedal that was set is not connected, so it does not brake.
 
+        It also does not brake when a pedal is not set yet. The window has a hint for that.
         Without your brake pedal, it could not tell your braking from its own. Without your
         throttle pedal, it could brake while you overtake.
         """
         for name, level in levels.items():
-            if self.cfg["braking"] and level is None:
-                return (f"\"{PEDALS[name]}\" is not connected, so the brakes are not used."
-                        if self.cfg[name] else f"Set \"{PEDALS[name]}\" to use the brakes.")
+            if self.cfg["braking"] and self.cfg[name] and level is None:
+                return f"\"{PEDALS[name]}\" is not connected, so the brakes are not used."
         return ""
 
     def _problem(self, cruise, frame, reader, in_front, window_exists):

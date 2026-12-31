@@ -5,7 +5,9 @@ from pathlib import Path
 from unittest import mock
 
 from sim_cruise_control import config as app
-from sim_cruise_control.config import DEFAULTS
+from sim_cruise_control.config import DEFAULTS, OLD_FILES
+
+OLD = {**DEFAULTS, **OLD_FILES}      # what a file without these settings gives
 
 
 class ConfigTest(unittest.TestCase):
@@ -51,33 +53,42 @@ class ConfigTest(unittest.TestCase):
         pedal = {"device": "044f:b371#0", "axis": "Z", "released": 65535, "pressed": 0}
         brake = {**pedal, "axis": "X"}
         good = {"pedal": pedal, "brake_pedal": brake}
-        self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
+        self.assertEqual(self.config(good), ({**OLD, **good}, ""))
         for bad in (5, "X", {}, {**brake, "axis": "Q"}, {**brake, "device": "x"},
                     {**brake, "pressed": 65000}, {**brake, "axis": "Z"}):
             cfg, problem = self.config({**good, "brake_pedal": bad})
-            self.assertEqual(cfg, {**DEFAULTS, **good, "brake_pedal": None})
+            self.assertEqual(cfg, {**OLD, **good, "brake_pedal": None})
             self.assertIn("brake_pedal", problem)
 
     def test_removed_clutch_pedal(self):
         pedal = {"device": "044f:b371#0", "axis": "Z", "released": 65535, "pressed": 0}
         for old in (pedal, None, "damaged"):
             self.assertEqual(self.config({"pedal": pedal, "clutch_pedal": old}),
-                             ({**DEFAULTS, "pedal": pedal}, ""))
+                             ({**OLD, "pedal": pedal}, ""))
 
     def test_braking_settings(self):
         good = {"braking": True, "brake_margin_kmh": 5, "decel_kmh_s": 10, "max_brake": 0.6,
                 "brake_kp": 0.1, "brake_ki": 0.05, "brake_pulse_s": 0.2,
                 "brake_scancode": 0xE050}
-        self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
+        self.assertEqual(self.config(good), ({**OLD, **good}, ""))
         cfg, problem = self.config({"braking": 1, "max_brake": 1, "brake_scancode": 0})
-        self.assertEqual(cfg, {**DEFAULTS, "max_brake": 0.6})
+        self.assertEqual(cfg, {**OLD, "braking": True, "max_brake": 0.6})
         for name in ("braking", "max_brake", "brake_scancode"):
             self.assertIn(name, problem)
-        self.assertFalse(DEFAULTS["braking"])
+
+    def test_an_update_turns_nothing_on_and_changes_no_value(self):
+        """A file of 1.1.1 has no braking and no overlay. A file of 1.2.2 has everything."""
+        new = ("braking", "overlay", "overlay_locked")
+        old = {name: value for name, value in DEFAULTS.items() if name not in new}
+        old.update(sounds=True, kp=0.06, ki=0.025, min_speed_kmh=30, max_speed_kmh=250)
+        self.assertEqual(self.config(old), ({**old, **dict.fromkeys(new, False)}, ""))
+        for on in (False, True):
+            full = {**old, **dict.fromkeys(new, on), "max_brake": 0.3, "decel_kmh_s": 7.0}
+            self.assertEqual(self.config(full), (full, ""))
 
     def test_throttle_values_of_1_2_0_are_not_used_for_the_brake(self):
         cfg, problem = self.config({"ki": 0.1, "pulse_period_s": 0.3, "brake_kp": 0.1})
-        self.assertEqual((cfg, problem), ({**DEFAULTS, "ki": 0.1, "pulse_period_s": 0.3,
+        self.assertEqual((cfg, problem), ({**OLD, "ki": 0.1, "pulse_period_s": 0.3,
                                            "brake_kp": 0.1}, ""))
         self.assertEqual((cfg["brake_ki"], cfg["brake_pulse_s"]), (0.02, 0.12))
         cfg, problem = self.config({"brake_ki": 5, "brake_pulse_s": 0})
@@ -104,21 +115,21 @@ class ConfigTest(unittest.TestCase):
             ' "min_speed_kmh": 1' + "0" * 400 + ', "pedal": {"device": 5}, "accel_kmh_s": 9,'
             ' "throttle_scancode": 256, "buttons": {"toggle": {"key": "F6"}, "faster":'
             ' {"device": "044f:b371#0", "button": 40}, "slower": {"key": 65}, "x": 1}}')
-        self.assertEqual(cfg, {**DEFAULTS, "kp": 0.3, "max_throttle": 0.2, "accel_kmh_s": 9,
+        self.assertEqual(cfg, {**OLD, "kp": 0.3, "max_throttle": 0.2, "accel_kmh_s": 9,
                                "buttons": {**DEFAULTS["buttons"], "slower": {"key": 65}}})
         for name in ("kp", "ki", "output", "pedal", "toggle", "faster"):
             self.assertIn(name, problem)
         self.assertEqual(self.config({"pedal": {"device": "044f:b371#0", "axis": "X",
-                                                "released": 9, "pressed": 9}})[0], DEFAULTS)
-        self.assertEqual(self.config({"buttons": 3})[0], DEFAULTS)
+                                                "released": 9, "pressed": 9}})[0], OLD)
+        self.assertEqual(self.config({"buttons": 3})[0], OLD)
 
     def test_overlay_settings(self):
         good = {"overlay": True, "overlay_locked": True, "overlay_only_in_game": False,
                 "overlay_size": 150, "overlay_panel": 40, "overlay_x": -2000, "overlay_y": 0}
-        self.assertEqual(self.config(good), ({**DEFAULTS, **good}, ""))
+        self.assertEqual(self.config(good), ({**OLD, **good}, ""))
         cfg, problem = self.config({"overlay": 1, "overlay_size": 9999, "overlay_panel": -5,
                                     "overlay_x": 1.5, "overlay_y": 10 ** 9})
-        self.assertEqual(cfg, {**DEFAULTS, "overlay_size": 250})
+        self.assertEqual(cfg, {**OLD, "overlay": True, "overlay_size": 250})
         for name in ("overlay,", "overlay_size", "overlay_panel", "overlay_x", "overlay_y"):
             self.assertIn(name, problem)
 
