@@ -39,11 +39,16 @@ The app shows these points at the first start, and you must accept them once.
 
 ## Download and first start
 
-1. Download `Sim-Cruise-Control-1.2.1.zip` from the **Releases** page of this project on GitHub.
-2. Extract the whole zip to a normal folder, for example in Documents. Do not start the app from
-   inside the zip, and do not use `Program Files`, or it cannot save your settings.
-3. Open the folder `Sim Cruise Control` and start `Sim Cruise Control.exe`. Keep the folder
-   `_internal` next to it. You do not need Python or administrator rights.
+You need Windows 10 or 11 (64-bit). You do not need Python or administrator rights.
+
+1. Download `Sim-Cruise-Control.exe` from the **Releases** page of this project on GitHub. This one
+   file is the whole app, there is no installer.
+2. Put it into its own folder, for example in Documents. The app saves its settings next to the
+   .exe, so do not use `Program Files`.
+3. Start it, read the notice and accept it. Then follow the
+   [setup for Assetto Corsa EVO](#setup-in-assetto-corsa-evo).
+
+To remove the app, close it and delete the folder.
 
 ### The Windows warning
 
@@ -52,12 +57,12 @@ signed. A signing certificate costs money, and this is a free hobby project. The
 mean that Windows found something bad, but it also does not mean that the app is safe. So decide
 yourself if you trust it. You can:
 
-- **Check where the file comes from.** The zip on the Releases page is built by GitHub from the
+- **Check where the file comes from.** The .exe on the Releases page is built by GitHub from the
   public source code, not on somebody's PC. With the [GitHub CLI](https://cli.github.com/) you can
   check this. Replace `OWNER/REPOSITORY` with the two names in the address of this GitHub page:
 
   ```powershell
-  gh attestation verify .\Sim-Cruise-Control-1.2.1.zip --repo OWNER/REPOSITORY
+  gh attestation verify .\Sim-Cruise-Control.exe --repo OWNER/REPOSITORY
   ```
 
   This shows which source code and which build made the file. It does not check if the code is good.
@@ -65,23 +70,31 @@ yourself if you trust it. You can:
   same page. Capital and small letters do not matter:
 
   ```powershell
-  Get-FileHash .\Sim-Cruise-Control-1.2.1.zip -Algorithm SHA256
+  Get-FileHash .\Sim-Cruise-Control.exe -Algorithm SHA256
   ```
 
 - **Do not use the .exe at all.** Read the code and [run it from source](#run-from-source).
 
-If you decide to trust it, choose **More info** and then **Run anyway**.
+If you decide to trust it, choose **More info** and then **Run anyway**. If **Smart App Control** is
+on in Windows 11, Windows may block the app without this choice. Then only running from source is
+left. Do not turn off protection of Windows for this app.
+
+### Good to know about the single file
+
+- The .exe contains Python and everything else that the app needs. At each start it unpacks itself
+  into a temporary folder of Windows, and deletes that folder when you close it. So it starts a
+  little slower than other small apps.
+- Some antivirus programs do not like files that unpack themselves, and may report the app by
+  mistake. If that happens, do not just ignore it. Check the file as described above, or run the app
+  from source.
 
 ### Update to a new version
 
 1. Close the app.
-2. Extract the new zip over the old folder, and let Windows replace the files.
+2. Replace `Sim-Cruise-Control.exe` with the new one. Keep `cruise_config.json`, and `games.json` if
+   you have one, in the same folder. Your settings stay.
 
-Your settings stay, because the zip has no `cruise_config.json` and no `games.json`. If the app
-does not start after that, delete the folder `_internal` and extract the zip again.
-
-Version 1.1.1 and older were a single .exe. Copy `cruise_config.json`, and `games.json` if you have
-one, from the old folder into the new folder `Sim Cruise Control`, next to the .exe.
+The title of the window shows the version.
 
 ## Setup in Assetto Corsa EVO
 
@@ -100,14 +113,15 @@ If you want another key than `W`, set the same key in the **Advanced** tab. If t
 does not notice the key while you bind it, click **Throttle** next to **Press it for the game in
 5 s** in that tab and switch to the game. The app then holds the key for 1.5 seconds.
 
-### Optional: slow down with the brakes
+### Optional: slow down with the brakes (experimental)
 
-This is off at first. With it, the app also taps the brake key when the car is too fast.
+This is off at first. With it, the app also taps the brake key when the car is too fast. It is
+**experimental**: so far it is tested only in simulations, not in a game.
 
-1. In the game, keep your brake pedal on the **axis** input, and bind the separate **non-axis**
-   brake input to the `S` key. This should work like the throttle, but it is **not checked yet**.
+1. In the game, keep your brake pedal on the **axis** input. If the game offers a separate
+   **non-axis** brake input, bind it to the `S` key. If it does not, leave this option off.
    The **Brake** button next to **Press it for the game in 5 s** can help, as above.
-2. Turn on **Slow down with the brakes** in the **Behaviour** tab.
+2. Turn on **Slow down with the brakes (experimental)** in the **Behaviour** tab.
 3. Set **My brake pedal** in the **Controls** tab. It is needed, because the brake value of the game
    then also contains the braking of the app. Press it as firmly as in normal driving, because many
    brake pedals measure force. **My throttle pedal** must be set too, so that the app never brakes
@@ -144,7 +158,7 @@ too slow or in reverse, cruise control turns off.
 Online, the game does not stop when you switch windows. The car then rolls on without throttle from
 cruise control, and nobody steers. That stays your job.
 
-**With "Slow down with the brakes" turned on:**
+**With "Slow down with the brakes (experimental)" turned on:**
 
 - The car first slows down by itself. The app brakes when the car is more than 3 km/h too fast, for
   example downhill, after you set a lower speed, or when you release the throttle after overtaking.
@@ -224,7 +238,7 @@ else, such as the clutch and the handbrake, comes from the game.
 | When I press the throttle | Speed up and then continue, or turn off |
 | When I press the clutch | Pause and then continue, or turn off. Neutral always pauses |
 | Most throttle it may use | Lower is gentler, but the car may get slower uphill |
-| Slow down with the brakes | See [above](#optional-slow-down-with-the-brakes) |
+| Slow down with the brakes | Experimental, see [above](#optional-slow-down-with-the-brakes-experimental) |
 | Start braking above target by | Below this, the car only rolls. Higher brakes later |
 | Slowing down | How quickly it goes to a lower speed. Higher brakes harder |
 | Most brake it may use | Higher can hold steeper hills, but wheels may lock without ABS |
@@ -261,6 +275,8 @@ down with the brakes**.
 | Reset to defaults | Only for the values under **Fine tuning** and **Fine tuning: brakes**. Click it twice |
 | Write cruise_log.csv | Saves driving data next to the app while cruise control is on |
 | Find devices again | Use it after you connect a USB device |
+| Test sound | Plays a tone, if **Play sounds** is on |
+| Licences | The licences of this app and of the parts in it |
 
 ## vJoy, if a game does not accept key and pedal together
 
@@ -318,7 +334,8 @@ name. `cruise_log.csv` is written only if you turn it on.
 This is for people who know the shared memory layout of their game. It works only for games
 that offer named shared memory with a fixed layout.
 
-1. Copy `games.example.json` to `games.json` next to the .exe and change it.
+1. Download [games.example.json](games.example.json) from this repository, save it as `games.json`
+   next to the .exe, and change it.
 2. Restart the app. If something is wrong, the window says what, and the file is not used.
 3. Test it offline first.
 
@@ -371,26 +388,26 @@ Run the tests with `.venv\Scripts\python -m unittest discover -s tests`.
 
 ## Build the app
 
-You need Python 3.10. Run `build.bat`. It creates `.venv`, downloads PyInstaller in exactly the
-versions from `tools/requirements-build.txt`, runs the tests, and makes
-`dist\Sim Cruise Control.exe`. This is one file for your own use, and it keeps its settings in `dist`.
+You need Python 3.10 (64-bit) from python.org. Run `build.bat`. It creates `.venv`, downloads
+PyInstaller in exactly the versions from `tools/requirements-build.txt`, runs the tests, and makes
+`dist\Sim-Cruise-Control.exe` and `dist\SHA256SUMS.txt`. If you start the app there, it keeps its
+settings in `dist`. The build never changes them.
 
-`build.bat --folder` makes the release instead, with the app as a normal folder in a zip:
-`release\1.2.1\Sim-Cruise-Control-1.2.1.zip` and `release\1.2.1\SHA256SUMS.txt`.
-
-GitHub runs `build.bat --folder` for every push and pull request (`.github/workflows/build.yml`).
-Your zip will not have the same SHA256 as the download, for example because of the file times.
+GitHub runs the same `build.bat` for every push and pull request (`.github/workflows/build.yml`), and
+the releases are made there. Your own file may have another SHA256 than the download.
 
 ### Make a release
 
 For the maintainer:
 
-1. Change `__version__` in `src/sim_cruise_control/__init__.py` and the version in this README.
+1. Change `__version__` in `src/sim_cruise_control/__init__.py`, and write
+   `docs/release-notes/VERSION.md`. The build stops without it.
 2. Commit everything to `master` and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.2.1` and `git push origin v1.2.1`.
-4. GitHub builds the zip, signs where it was built, and makes a **draft** release. The signing works
-   only when the repository is public, so make it public before you push the tag.
-5. Download the zip from the draft, test it in the game, and then publish the draft.
+3. Push a tag with the same version, for example `git tag v1.2.2` and `git push origin v1.2.2`.
+4. GitHub builds the .exe, signs where it was built, and makes a **draft** release with the .exe,
+   `SHA256SUMS.txt` and the release notes. The signing works only when the repository is public, so
+   make it public before you push the tag.
+5. Download the .exe from the draft, test it in the game, and then publish the draft.
 
 A published release is never changed by the build. For a fix, use a new version.
 Do not commit or upload the `dist` folder, because your own settings may be in it.
@@ -409,9 +426,10 @@ src/sim_cruise_control/
   others.py     finds other running copies
   devices.py    keyboard, vJoy, USB devices and the game window
   config.py     settings, their limits, and repair of damaged files
-tests/          unit tests, one file for each module they test
+tests/          unit tests
 games.example.json   start point for your own games.json
-build.bat       makes the app, or the release files
+docs/           the overlay picture and the release notes
+build.bat       runs the tests and makes the .exe
 tools/          the build script and the exact versions for the build
 .github/        builds the app on GitHub
 pyproject.toml  package description
@@ -419,8 +437,9 @@ pyproject.toml  package description
 
 ## Licence
 
-MIT, see `LICENSE`. The app folder also contains Python and Tcl/Tk, which have their own licences:
-[Python](https://docs.python.org/3/license.html), [Tcl/Tk](https://www.tcl.tk/software/tcltk/license.html).
+MIT, see [LICENSE](LICENSE). The .exe also contains Python, Tcl/Tk and the start files of
+PyInstaller, which have their own licences. The **Licences** button in the **Advanced** tab shows
+all of them.
 
 This project is not affiliated with KUNOS Simulazioni or any other game developer. Game names
 belong to their owners. It was written with the help of AI.
