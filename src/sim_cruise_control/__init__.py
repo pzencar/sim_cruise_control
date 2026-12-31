@@ -5,4 +5,4 @@ It never changes game files or game memory. Standard library only, Python 3.10+.
 """
 
 APP_NAME = "Sim Cruise Control"
-__version__ = "1.2.2"
+__version__ = "1.2.3"

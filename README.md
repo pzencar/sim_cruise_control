@@ -4,10 +4,10 @@ A small cruise control app for driving games on Windows. It holds your speed on 
 free roam drives.
 
 It reads speed and pedals from the shared memory that the game offers to other apps (read
-only), and presses the game's throttle key in short pulses to hold the speed. If you turn it on,
-it also uses the brake key in the same way. It does not change game files or game memory.
+only), and presses the game's throttle key in short pulses to hold the speed. It can also slow
+down by tapping the brake key in the same way. It does not change game files or game memory.
 
-It can also show a small transparent display over the game:
+It also shows a small transparent display over the game:
 
 ![The overlay in five states: on, pedal, braking, paused and off](docs/overlay.png)
 
@@ -98,37 +98,38 @@ The title of the window shows the version.
 
 ## Setup in Assetto Corsa EVO
 
-The game has two throttle inputs: an axis for pedals and a separate one for a key or button.
-The app uses the second one, so your pedals stay as they are.
+The game has two inputs each for the throttle and the brake: an **axis** input for pedals, and a
+separate **non-axis** input for a key or button. The app uses the second one, so your pedals stay as
+they are.
 
-1. In the control settings of the game, keep your throttle pedal on the **axis** input.
-2. Bind the separate **non-axis** throttle input to the `W` key.
+1. In the control settings of the game, keep your throttle and brake pedals on the **axis** inputs.
+2. Bind the separate **non-axis** throttle input to the `W` key, and the **non-axis** brake input to
+   the `S` key.
 3. Start Sim Cruise Control. In the **Controls** tab, click **Change** next to
    **My throttle pedal**. Start with your foot off, press the pedal fully, then release it.
    You have 5 seconds. Do not move the wheel or other pedals.
-4. Set your buttons in the same tab. Keys and buttons of USB devices both work.
-5. Drive at 30 km/h or more in a forward gear and press the on/off button (`F6` at first).
+4. Do the same for **My brake pedal**. Press it as firmly as in normal driving, because many brake
+   pedals measure force.
+5. If you want other buttons, set them in the same tab. Keys and buttons of USB devices both work.
+6. Drive at 25 km/h or more in a forward gear and press the on/off button (`F6` at first). Try it on
+   an empty road first.
 
-If you want another key than `W`, set the same key in the **Advanced** tab. If the game
-does not notice the key while you bind it, click **Throttle** next to **Press it for the game in
-5 s** in that tab and switch to the game. The app then holds the key for 1.5 seconds.
+If you want other keys than `W` and `S`, set the same keys in the **Advanced** tab. If the game does
+not notice a key while you bind it, click **Throttle** or **Brake** next to **Press it for the game
+in 5 s** in that tab and switch to the game. The app then holds the key for 1.5 seconds.
 
-### Optional: slow down with the brakes (experimental)
+### Slow down with the brakes
 
-This is off at first. With it, the app also taps the brake key when the car is too fast. It is
-**experimental**: so far it is tested only in simulations, not in a game.
+This is on at first, and the author tested it in Assetto Corsa EVO. The app taps the brake key when
+the car is too fast.
 
-1. In the game, keep your brake pedal on the **axis** input. If the game offers a separate
-   **non-axis** brake input, bind it to the `S` key. If it does not, leave this option off.
-   The **Brake** button next to **Press it for the game in 5 s** can help, as above.
-2. Turn on **Slow down with the brakes (experimental)** in the **Behaviour** tab.
-3. Set **My brake pedal** in the **Controls** tab. It is needed, because the brake value of the game
-   then also contains the braking of the app. Press it as firmly as in normal driving, because many
-   brake pedals measure force. **My throttle pedal** must be set too, so that the app never brakes
-   while you press the throttle.
-
-If one of the two pedals is not set or not connected, the app does not brake and says so in the
-window. Try it on an empty road first.
+- It needs both pedals from steps 3 and 4. The brake value of the game then also contains the braking
+  of the app, so only your real pedal shows when **you** brake. With the throttle pedal, the app
+  never brakes while you press the throttle.
+- If one of them is not set or not connected, the app never presses the brake key, and the window
+  says so. Everything else works, and the brake in the game still turns cruise control off.
+- If you do not want it, turn off **Slow down with the brakes** in the **Behaviour** tab. Then you do
+  not need the `S` key.
 
 ## How it behaves
 
@@ -158,12 +159,13 @@ too slow or in reverse, cruise control turns off.
 Online, the game does not stop when you switch windows. The car then rolls on without throttle from
 cruise control, and nobody steers. That stays your job.
 
-**With "Slow down with the brakes (experimental)" turned on:**
+**With "Slow down with the brakes" turned on:**
 
 - The car first slows down by itself. The app brakes when the car is more than 3 km/h too fast, for
   example downhill, after you set a lower speed, or when you release the throttle after overtaking.
-- It slows down step by step, by about 7 km/h per second, and not suddenly.
-- Downhill, it holds the speed about 1 km/h above the set speed.
+- It slows down step by step, by about 15 km/h per second, and not suddenly. For gentler braking,
+  make **Slowing down** lower.
+- Downhill, it holds the speed about 1 to 3 km/h above the set speed.
 - Your real brake pedal turns cruise control off at once, and both keys are released.
 - It does not brake while you press the throttle or the clutch, in neutral, during a pause, or below
   the lowest speed.
@@ -172,15 +174,17 @@ cruise control, and nobody steers. That stays your job.
 
 **Good to know:**
 
-- Without that option it never brakes. Downhill the car can then go over the set speed.
+- Without that option, or without both pedals, it never brakes. Downhill the car can then go over the
+  set speed.
 - It presses real keys. If you leave it on and open the game chat, it types `w`, or `s` while it
   brakes. Turn it off first. The same can happen in a menu of the game if the game does not report
   a pause.
 
 ## Overlay
 
-The overlay is a small display without a border that stays on top of the game. Click
-**Detach display** in the main window to show it, and **Attach display** to hide it.
+The overlay is a small display without a border that stays on top of the game. At first, it is shown
+at the bottom centre of the main monitor while a game is in front, and its position is locked. Click
+**Attach display** in the main window to hide it, and **Detach display** to show it again.
 
 | It shows | Meaning |
 | --- | --- |
@@ -192,12 +196,12 @@ The overlay is a small display without a border that stays on top of the game. C
 | **PAUSED**, amber | The clutch is pressed, the car is in neutral, the game is paused, or another window is in front |
 | **OFF**, grey | Cruise control is off. The reason is shown for 3 seconds |
 
-**To move it:** drag it with the left mouse button from anywhere on it. It snaps to the edges and
-to the centre of the screen. Turn the mouse wheel over it to change its size. A thin frame shows
-that it can be moved.
+**To move it:** hold `Ctrl` + `Shift` and drag it with the left mouse button from anywhere on it. It
+snaps to the edges and to the centre of the screen. Turn the mouse wheel over it to change its size.
+A thin frame shows that it can be moved.
 
-When it is where you want it, turn on **Lock position**. The frame disappears, and mouse clicks go
-to the game. To move a locked overlay, hold `Ctrl` + `Shift` while you drag it.
+While it is locked, mouse clicks go to the game. If you turn off **Lock position**, you can drag it
+without the keys.
 
 Without the lock, the overlay is always visible, also when no game is in front.
 
@@ -212,7 +216,7 @@ Without the lock, the overlay is always visible, also when no game is in front.
 
 ## Settings
 
-Changes are saved at once.
+Changes are saved at once. The values in brackets are the ones at first.
 
 **Controls**
 
@@ -222,7 +226,7 @@ Changes are saved at once.
 | Faster, Slower | Next speed step up or down. Hold to repeat. At first `F8` and `F7` |
 | Resume last speed | Starts again with the last set speed. At first `F5` |
 | My throttle pedal | Your real pedal, so that it can take over |
-| My brake pedal | Visible and needed only with **Slow down with the brakes** |
+| My brake pedal | Your real pedal. Needed for **Slow down with the brakes**. Without that option, the brake comes from the game |
 
 To set a pedal, click **Change**, start with your foot off, press it and release it. You have
 5 seconds. The window then shows how far the pedal is pressed. **Clear** removes a pedal. Everything
@@ -232,27 +236,27 @@ else, such as the clutch and the handbrake, comes from the game.
 
 | Setting | Meaning |
 | --- | --- |
-| Speed step | Faster and Slower go to the next multiple of this |
-| Lowest speed, Highest speed | Limits for the set speed. It turns off 8 km/h below the lowest speed |
-| Speeding up | How quickly it goes to a higher set speed. Lower is gentler |
-| When I press the throttle | Speed up and then continue, or turn off |
-| When I press the clutch | Pause and then continue, or turn off. Neutral always pauses |
-| Most throttle it may use | Lower is gentler, but the car may get slower uphill |
-| Slow down with the brakes | Experimental, see [above](#optional-slow-down-with-the-brakes-experimental) |
-| Start braking above target by | Below this, the car only rolls. Higher brakes later |
-| Slowing down | How quickly it goes to a lower speed. Higher brakes harder |
-| Most brake it may use | Higher can hold steeper hills, but wheels may lock without ABS |
-| Play sounds | Short tones for on, off, speed steps, and when cruise control pauses and continues |
+| Speed step (5 km/h) | Faster and Slower go to the next multiple of this |
+| Lowest speed (25), Highest speed (300) | Limits for the set speed. It turns off 8 km/h below the lowest speed |
+| Speeding up (7 km/h per second) | How quickly it goes to a higher set speed. Lower is gentler |
+| When I press the throttle | Speed up and then continue (at first), or turn off |
+| When I press the clutch | Pause and then continue (at first), or turn off. Neutral always pauses |
+| Most throttle it may use (80 %) | Lower is gentler, but the car may get slower uphill |
+| Slow down with the brakes (on) | See [above](#slow-down-with-the-brakes) |
+| Start braking above target by (3 km/h) | Below this, the car only rolls. Higher brakes later |
+| Slowing down (15 km/h per second) | How quickly it goes to a lower speed. Higher brakes harder |
+| Most brake it may use (50 %) | Higher can hold steeper hills. Make it lower if the wheels lock in a car without ABS |
+| Play sounds (off) | Short tones for on, off, speed steps, and when cruise control pauses and continues |
 
 **Overlay**
 
 | Setting | Meaning |
 | --- | --- |
-| Show overlay | The same as **Detach display** |
-| Lock position | Mouse clicks go to the game. Hold `Ctrl` + `Shift` to move it |
-| Only while a game is in front | Hides it when you use other programs |
-| Size | 50 to 250 percent |
-| Dark background | 0 is fully transparent, 100 is solid |
+| Show overlay (on) | The same as **Detach display** |
+| Lock position (on) | Mouse clicks go to the game. Hold `Ctrl` + `Shift` to move it |
+| Only while a game is in front (on) | Hides it when you use other programs |
+| Size (100 %) | 50 to 250 percent |
+| Dark background (0 %) | 0 is fully transparent, 100 is solid |
 | Reset position | Puts it at the bottom centre of the main monitor |
 
 **Advanced**
@@ -265,17 +269,16 @@ down with the brakes**.
 | Send throttle with | Keyboard key, or vJoy pedal (see below) |
 | Throttle key, Brake key in the game | The keys that you set in the game. They must be different |
 | Press it for the game in 5 s | Holds the key for 1.5 seconds, to bind it in the game |
-| Reaction strength | Higher holds the speed more tightly, but the throttle moves more |
-| Slow correction | Helps to hold the speed on hills. Too high makes the speed swing |
-| Key pulse length | One press and release of the throttle key. Shorter is smoother, but a game may miss very short presses |
-| Brake that turns it off | How far you press the brake. Make it higher for a noisy pedal |
-| Brakes: Brake strength | Higher brakes harder when the car is too fast. Too high feels jerky |
-| Brakes: Slow correction | Helps to hold the speed downhill. Too high makes the speed swing |
-| Brakes: Key pulse length | The same as above, but for the brake key |
+| Reaction strength (0.08) | Higher holds the speed more tightly, but the throttle moves more |
+| Slow correction (0.03) | Helps to hold the speed on hills. Too high makes the speed swing |
+| Key pulse length (120 ms) | One press and release of the throttle key. Shorter is smoother, but a game may miss very short presses |
+| Brake that turns it off (3 %) | How far you press the brake. Make it higher for a noisy pedal |
+| Brakes: Brake strength (0.08) | Higher brakes harder when the car is too fast. Too high feels jerky |
+| Brakes: Slow correction (0.02) | Helps to hold the speed downhill. Too high makes the speed swing |
+| Brakes: Key pulse length (120 ms) | The same as above, but for the brake key |
 | Reset to defaults | Only for the values under **Fine tuning** and **Fine tuning: brakes**. Click it twice |
-| Write cruise_log.csv | Saves driving data next to the app while cruise control is on |
+| Write cruise_log.csv (off) | Saves driving data next to the app while cruise control is on |
 | Find devices again | Use it after you connect a USB device |
-| Test sound | Plays a tone, if **Play sounds** is on |
 | Licences | The licences of this app and of the parts in it |
 
 ## vJoy, if a game does not accept key and pedal together
@@ -403,7 +406,7 @@ For the maintainer:
 1. Change `__version__` in `src/sim_cruise_control/__init__.py`, and write
    `docs/release-notes/VERSION.md`. The build stops without it.
 2. Commit everything to `master` and push it. Wait until the build on GitHub is green.
-3. Push a tag with the same version, for example `git tag v1.2.2` and `git push origin v1.2.2`.
+3. Push a tag with the same version, for example `git tag v1.2.3` and `git push origin v1.2.3`.
 4. GitHub builds the .exe, signs where it was built, and makes a **draft** release with the .exe,
    `SHA256SUMS.txt` and the release notes. The signing works only when the repository is public, so
    make it public before you push the tag.
