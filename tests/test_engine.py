@@ -426,6 +426,16 @@ class CheckboxTest(unittest.TestCase):
         self.assertEqual(window.boxes["pulse_period_s"].get(), "120")
         window.close()
 
+    def test_licences(self):
+        window = self.open()
+        window._show_licences()
+        shown = window.root.winfo_children()[-1]
+        text = [w for w in shown.winfo_children() if w.winfo_class() == "Text"][0]
+        self.assertIn("MIT License", text.get("1.0", "end"))
+        with mock.patch.object(app.sys, "_MEIPASS", "missing folder", create=True):
+            self.assertIn("Could not read", app.read_licences())
+        window.close()
+
     def test_missing_brake_pedal_is_shown_in_the_window(self):
         window = self.open()
         window.engine.stop()

@@ -2,6 +2,7 @@
 import ctypes as C
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 
 from . import APP_NAME, __version__
 from .config import (BRAKE_TUNING, BRAKING, CHOICES, DEFAULTS, KEYS, OVERLAY, PEDALS, SPEED,
@@ -28,6 +29,17 @@ NUMBERS = {**SPEED, **THROTTLE, **BRAKING, **TUNING, **BRAKE_TUNING, **OVERLAY}
 
 BUTTON_TEXT = {"toggle": "On at current speed / off", "faster": "Faster",
                "slower": "Slower", "resume": "Resume last speed"}
+
+
+def read_licences():
+    """The build puts all licences into the .exe. From source, only the one of this app is there."""
+    inside = getattr(sys, "_MEIPASS", None)
+    file = (Path(inside) / "licences.txt" if inside
+            else Path(__file__).resolve().parents[2] / "LICENSE")
+    try:
+        return file.read_text(encoding="utf-8")
+    except OSError as problem:
+        return f"Could not read the licences: {problem}"
 
 
 class App:
@@ -90,7 +102,8 @@ class App:
             self._choice_row(behaviour, name)
         self._number_rows(behaviour, THROTTLE)
         self._heading(behaviour, "Brakes")
-        self._check_row(behaviour, "braking", "Slow down with the brakes", self._set_braking,
+        self._check_row(behaviour, "braking", "Slow down with the brakes (experimental)",
+                        self._set_braking,
                         "Taps the brake key. It is not an emergency brake and sees no traffic.")
         with self._brake_rows(behaviour):
             self._number_rows(behaviour, BRAKING)
@@ -140,6 +153,7 @@ class App:
         ttk.Button(row, text="Find devices again",
                    command=lambda: self.engine.ask("rescan")).pack(side="left")
         ttk.Button(row, text="Test sound", command=self._test_sound).pack(side="left", padx=6)
+        ttk.Button(row, text="Licences", command=self._show_licences).pack(side="left")
         self.sound_note = ttk.Label(row, foreground=GREY)
         self.sound_note.pack(side="left", padx=(6, 0))
 
@@ -289,6 +303,20 @@ class App:
     def _test_sound(self):
         self.engine.player.play(TEST, "Test sound button")
         self.note = "" if self.cfg["sounds"] else "\"Play sounds\" is off, so there is no sound."
+
+    def _show_licences(self):
+        window = self.tk.Toplevel(self.root)
+        window.title("Licences")
+        bar = self.ttk.Scrollbar(window)
+        bar.pack(side="right", fill="y")
+        text = self.tk.Text(window, width=84, height=32, wrap="word", padx=12, pady=8,
+                            font=("Segoe UI", 9), yscrollcommand=bar.set)
+        text.pack(side="left", fill="both", expand=True)
+        bar.configure(command=text.yview)
+        text.insert("1.0", read_licences())
+        text.configure(state="disabled")
+        window.bind("<Escape>", lambda _: window.destroy())
+        text.focus_set()
 
     def _show_overlay(self, on, save=True):
         if save:
